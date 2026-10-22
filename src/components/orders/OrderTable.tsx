@@ -92,6 +92,31 @@ export const OrderTable: React.FC = () => {
     }
   };
 
+  const handleToggleTiendaNube = async (order: Order, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const nextVal = !order.bajadaTiendaNube;
+    const updatedOrder: Order = {
+      ...order,
+      bajadaTiendaNube: nextVal,
+      rtwItems: (order.rtwItems || []).map(r => ({
+        ...r,
+        bajadaTiendaNube: nextVal
+      }))
+    };
+
+    try {
+      await saveOrderData(updatedOrder, order.firestoreId);
+      if (selectedOrder && selectedOrder.firestoreId === order.firestoreId) {
+        setSelectedOrder(updatedOrder);
+      }
+      setToastMsg(nextVal ? `✅ ${order.client}: Bajado de Tienda Nube` : `☁️ ${order.client}: Marcado pendiente Tienda Nube`);
+      setTimeout(() => setToastMsg(null), 3000);
+    } catch (err) {
+      console.error(err);
+      alert('Error al actualizar el estado de Tienda Nube.');
+    }
+  };
+
   // Sub-Menu Mode inside Registro: Órdenes vs Medidas
   const [registroViewMode, setRegistroViewMode] = useState<'ordenes' | 'medidas'>('ordenes');
   const [measuresSearchTerm, setMeasuresSearchTerm] = useState('');
@@ -240,6 +265,8 @@ export const OrderTable: React.FC = () => {
     if (filterPago === 'falta_acreditar') matchPago = isOrderCardPendingAccreditation(order);
     if (filterPago === 'con_factura') matchPago = Boolean(order.hasInvoice || order.invoiceNumber);
     if (filterPago === 'sin_factura') matchPago = !Boolean(order.hasInvoice || order.invoiceNumber);
+    if (filterPago === 'falta_tienda_nube') matchPago = Boolean(((order.rtwItems && order.rtwItems.length > 0) || (order.origin || '').toLowerCase().includes('rtw')) && !order.bajadaTiendaNube);
+    if (filterPago === 'bajado_tienda_nube') matchPago = Boolean(((order.rtwItems && order.rtwItems.length > 0) || (order.origin || '').toLowerCase().includes('rtw')) && order.bajadaTiendaNube);
 
     let matchTipo = true;
     const isArregloDesc = (desc?: string) => {
@@ -893,6 +920,8 @@ export const OrderTable: React.FC = () => {
               <option value="falta_acreditar">💳 Falta Acreditar</option>
               <option value="con_factura">🧾 Con Factura</option>
               <option value="sin_factura">Sin Factura</option>
+              <option value="falta_tienda_nube">☁️ Falta Bajar de Tienda Nube</option>
+              <option value="bajado_tienda_nube">✓ Bajado de Tienda Nube</option>
             </select>
 
             {/* Tipo de Trabajo: A Medida vs Arreglos vs RTW */}
@@ -976,7 +1005,7 @@ export const OrderTable: React.FC = () => {
 
                     const productListText = [
                       ...(order.products || []).map(p => p.description + (p.isGift ? ' 🎁' : '')),
-                      ...(order.rtwItems || []).map(r => `${r.desc} ×${r.qty}`),
+                      ...(order.rtwItems || []).map(r => `${r.desc}${r.size ? ` (Talle ${r.size})` : ''}${r.color ? ` - ${r.color}` : ''} ×${r.qty}${r.isGift ? ' 🎁' : ''}`),
                     ].join(' · ') || '—';
 
                     const isArrOrder = isArregloOrder(order);
@@ -1064,8 +1093,10 @@ export const OrderTable: React.FC = () => {
                         }
                         return lines.join('\n');
                       }),
-                      ...(order.rtwItems || []).map((r, idx) => `🛍️ RTW ${idx + 1}: ${r.desc} ×${r.qty}${r.salePrice ? ` — 💰 Cobrado: $${formatMoney(r.salePrice * r.qty)}` : ` ($${formatMoney(r.price * r.qty)})`}${r.notes ? ` [${r.notes}]` : ''}`)
+                      ...(order.rtwItems || []).map((r, idx) => `🛍️ RTW ${idx + 1}: ${r.desc}${r.size ? ` [Talle ${r.size}]` : ''}${r.color ? ` [Color: ${r.color}]` : ''} ×${r.qty}${r.salePrice ? ` — 💰 Cobrado: $${formatMoney(r.salePrice * r.qty)}` : ` ($${formatMoney(r.price * r.qty)})`}${r.notes ? ` [${r.notes}]` : ''}`)
                     ].join('\n\n');
+
+                    const hasRtwGarments = Boolean((order.rtwItems && order.rtwItems.length > 0) || (order.origin || '').toLowerCase().includes('rtw'));
 
                     return (
                       <tr
@@ -1156,7 +1187,40 @@ export const OrderTable: React.FC = () => {
                                 🧵 {order.products.find(p => p.proveedorTela)?.proveedorTela}
                               </span>
                             )}
+                            {order.rtwItems && order.rtwItems.some(r => r.size) && (
+                              <span className="text-[10px] text-amber-900 font-bold bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded shadow-2xs">
+                                🏷️ {order.rtwItems.filter(r => r.size).map(r => `Talle ${r.size}`).join(', ')}
+                              </span>
+                            )}
                           </div>
+
+                          {/* Casilla interactiva de control Tienda Nube para productos terminados */}
+                          {hasRtwGarments && (
+                            <div className="mt-1.5 flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                onClick={(e) => handleToggleTiendaNube(order, e)}
+                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-black border transition-all cursor-pointer shadow-2xs ${
+                                  order.bajadaTiendaNube
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+                                    : 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-300 animate-pulse'
+                                }`}
+                                title={
+                                  order.bajadaTiendaNube
+                                    ? "✓ Stock ya descontado de Tienda Nube. Clic para desmarcar."
+                                    : "⚠️ Stock pendiente de descontar en Tienda Nube. Clic para marcar como bajado."
+                                }
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(order.bajadaTiendaNube)}
+                                  readOnly
+                                  className="cursor-pointer accent-emerald-600 rounded w-3.5 h-3.5 pointer-events-none"
+                                />
+                                <span>{order.bajadaTiendaNube ? '✓ Bajado de Tienda Nube' : '☁️ Bajar de Tienda Nube'}</span>
+                              </button>
+                            </div>
+                          )}
                         </td>
 
                         {/* Venta */}

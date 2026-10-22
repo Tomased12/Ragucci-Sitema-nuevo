@@ -506,6 +506,20 @@ export const OrderSidePanel: React.FC<Props> = ({
                           <div className="flex justify-between items-start">
                             <div>
                               <p className="font-black text-ragucci-primary text-[11px]">{rtw.desc} <span className="text-gray-400">×{rtw.qty}</span></p>
+                              {(rtw.size || rtw.color) && (
+                                <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                  {rtw.size && (
+                                    <span className="text-[9.5px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.2 rounded font-mono">
+                                      Talle: {rtw.size}
+                                    </span>
+                                  )}
+                                  {rtw.color && (
+                                    <span className="text-[9.5px] font-bold bg-gray-100 text-gray-800 border border-gray-300 px-1.5 py-0.2 rounded">
+                                      Color: {rtw.color}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                               {rtw.notes && (
                                 <p className="text-[10px] text-gray-500 italic mt-0.5">📝 {rtw.notes}</p>
                               )}
@@ -547,6 +561,42 @@ export const OrderSidePanel: React.FC<Props> = ({
                         </div>
                       );
                     })}
+                  </div>
+
+                  {/* Tarjeta de Control Tienda Nube */}
+                  <div className={`mt-2.5 p-2.5 rounded-lg border flex items-center justify-between transition-all ${
+                    order.bajadaTiendaNube
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                      : 'bg-amber-50 border-amber-300 text-amber-950'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">{order.bajadaTiendaNube ? '✅' : '☁️'}</span>
+                      <div>
+                        <span className="text-[10px] font-black uppercase block">Control Tienda Nube</span>
+                        <span className="text-[9.5px] text-gray-600 block">
+                          {order.bajadaTiendaNube ? 'Stock descontado en tienda online' : '⚠️ Falta descontar stock de tienda online'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const nextVal = !order.bajadaTiendaNube;
+                        const updatedOrder: Order = {
+                          ...order,
+                          bajadaTiendaNube: nextVal,
+                          rtwItems: (order.rtwItems || []).map(r => ({ ...r, bajadaTiendaNube: nextVal }))
+                        };
+                        await saveOrderData(updatedOrder, order.firestoreId);
+                      }}
+                      className={`px-2.5 py-1 rounded text-[10px] font-extrabold uppercase border cursor-pointer transition-all shadow-2xs ${
+                        order.bajadaTiendaNube
+                          ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-800'
+                          : 'bg-amber-600 hover:bg-amber-700 text-white border-amber-700'
+                      }`}
+                    >
+                      {order.bajadaTiendaNube ? '✓ Bajado' : 'Marcar Bajado'}
+                    </button>
                   </div>
                 </div>
               )}

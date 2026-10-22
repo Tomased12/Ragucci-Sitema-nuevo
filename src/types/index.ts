@@ -91,6 +91,11 @@ export interface RTWItem {
   notes?: string;
   isGift?: boolean;
   status?: string;
+  stockId?: string;
+  stockCode?: string;
+  size?: string;
+  color?: string;
+  bajadaTiendaNube?: boolean;
 }
 
 export type AviosKey = 'percha' | 'funda' | 'bolsa' | 'bolsaplastica' | 'bolsa_ecom_chica' | 'bolsa_ecom_grande';
@@ -268,6 +273,7 @@ export interface Order {
   hasInvoice?: boolean;
   invoiceNumber?: string;
   invoiceDetails?: string;
+  bajadaTiendaNube?: boolean;
   createdBy?: UserInitial;
   updatedBy?: UserInitial;
 }

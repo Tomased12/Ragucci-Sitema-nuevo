@@ -173,7 +173,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ order, isOpe
           return (
             <div key={i} className="border-b border-gray-100 pb-2 last:border-none">
               <div className="flex items-center justify-between">
-                <strong>• {rtw.desc} (x{rtw.qty})</strong>
+                <strong>• {rtw.desc} (x{rtw.qty}){rtw.size ? ` [Talle: ${rtw.size}]` : ''}{rtw.color ? ` [Color: ${rtw.color}]` : ''}</strong>
                 <div className="flex items-center gap-2">
                   {rtwSale > 0 && (
                     <span className="font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded text-xs tabular-nums">
@@ -200,6 +200,19 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ order, isOpe
             </div>
           );
         })}
+
+        {order.rtwItems && order.rtwItems.length > 0 && (
+          <div className="pt-2 flex items-center justify-between text-xs">
+            <span className="font-bold text-gray-600">Estado en Tienda Nube:</span>
+            <span className={`font-black px-2 py-0.5 rounded text-[10.5px] ${
+              order.bajadaTiendaNube 
+                ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' 
+                : 'bg-amber-100 text-amber-900 border border-amber-300'
+            }`}>
+              {order.bajadaTiendaNube ? '✓ Descontado de Tienda Nube' : '☁️ Pendiente bajar de Tienda Nube'}
+            </span>
+          </div>
+        )}
       </div>
 
       <h4 className="font-extrabold text-sm text-ragucci-primary-light border-b border-ragucci-border pb-1 mb-2">

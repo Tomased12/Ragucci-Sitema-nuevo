@@ -31,6 +31,7 @@ export const OrderForm: React.FC = () => {
 
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [rtwItems, setRtwItems] = useState<RTWItem[]>([]);
+  const [bajadaTiendaNube, setBajadaTiendaNube] = useState<boolean>(false);
 
   const [envios, setEnvios] = useState(0);
   const [comisionActive, setComisionActive] = useState(true);
@@ -210,6 +211,7 @@ export const OrderForm: React.FC = () => {
           salePrice: r.salePrice !== undefined ? r.salePrice : r.price,
           costPrice: r.costPrice !== undefined ? r.costPrice : r.price
         })));
+        setBajadaTiendaNube(Boolean(order.bajadaTiendaNube));
         setEnvios(order.costs?.envios || 0);
 
         if (order.measurements) {
@@ -262,6 +264,7 @@ export const OrderForm: React.FC = () => {
     setInvoiceDetails('');
     setProducts([]);
     setRtwItems([]);
+    setBajadaTiendaNube(false);
     setEnvios(0);
     setComisionActive(true);
     setComisionValue(0);
@@ -586,7 +589,8 @@ export const OrderForm: React.FC = () => {
       acreditado: existing?.acreditado !== undefined ? existing.acreditado : !isCard,
       hasInvoice,
       invoiceNumber: hasInvoice ? (invoiceNumber.trim() || undefined) : undefined,
-      invoiceDetails: hasInvoice ? (invoiceDetails.trim() || undefined) : undefined
+      invoiceDetails: hasInvoice ? (invoiceDetails.trim() || undefined) : undefined,
+      bajadaTiendaNube: Boolean(bajadaTiendaNube)
     };
 
     try {
@@ -594,46 +598,116 @@ export const OrderForm: React.FC = () => {
 
       // Auto-descontar stock de productos RTW al emitir una venta nueva
       if (!editingOrderId) {
-        const itemNamesSold: string[] = [];
-        if (products && products.length > 0) {
-          products.forEach(p => p.description && itemNamesSold.push(p.description));
-        }
-        if (rtwItems && rtwItems.length > 0) {
-          rtwItems.forEach(r => r.desc && itemNamesSold.push(r.desc));
-        }
+        // 1. Descontar stock para rtwItems respetando talle exacto y cantidad
+        if (sanitizedRtwItems && sanitizedRtwItems.length > 0) {
+          for (const rtw of sanitizedRtwItems) {
+            if (!rtw.desc && !rtw.stockId && !rtw.stockCode) continue;
+            const qtySold = Math.max(1, rtw.qty || 1);
 
-        for (const soldName of itemNamesSold) {
-          if (!soldName) continue;
-          const cleanSold = soldName.trim().toLowerCase();
-          const matchedStock = stockItems.find(s => 
-            s.name.toLowerCase().trim() === cleanSold ||
-            cleanSold.includes(s.name.toLowerCase().trim()) ||
-            s.code.toLowerCase().trim() === cleanSold
-          );
+            const matchedStock = stockItems.find(s => 
+              (rtw.stockId && (s.firestoreId === rtw.stockId || s.id === rtw.stockId)) ||
+              (rtw.stockCode && s.code.toUpperCase() === rtw.stockCode.toUpperCase()) ||
+              (rtw.desc && s.name.toLowerCase().trim() === rtw.desc.toLowerCase().trim())
+            );
 
-          if (matchedStock && matchedStock.quantity > 0) {
-            let updatedSizes = matchedStock.sizes && matchedStock.sizes.length > 0 ? [...matchedStock.sizes] : [];
-            if (updatedSizes.length > 0) {
-              const sizeWithStockIdx = updatedSizes.findIndex(s => s.quantity > 0);
-              if (sizeWithStockIdx >= 0) {
-                updatedSizes[sizeWithStockIdx].quantity = Math.max(0, updatedSizes[sizeWithStockIdx].quantity - 1);
+            if (matchedStock) {
+              let updatedSizes = matchedStock.sizes && matchedStock.sizes.length > 0 ? [...matchedStock.sizes] : [];
+
+              if (updatedSizes.length > 0) {
+                // Buscar el talle seleccionado por el usuario
+                const targetSizeIdx = rtw.size
+                  ? updatedSizes.findIndex(s => s.size.trim().toLowerCase() === rtw.size!.trim().toLowerCase())
+                  : -1;
+
+                if (targetSizeIdx >= 0) {
+                  updatedSizes[targetSizeIdx] = {
+                    ...updatedSizes[targetSizeIdx],
+                    quantity: Math.max(0, (updatedSizes[targetSizeIdx].quantity || 0) - qtySold)
+                  };
+                } else {
+                  // Fallback: descontar del primer talle que tenga stock disponible
+                  const fallbackIdx = updatedSizes.findIndex(s => s.quantity > 0);
+                  if (fallbackIdx >= 0) {
+                    updatedSizes[fallbackIdx] = {
+                      ...updatedSizes[fallbackIdx],
+                      quantity: Math.max(0, (updatedSizes[fallbackIdx].quantity || 0) - qtySold)
+                    };
+                  }
+                }
+
+                const totalQty = updatedSizes.reduce((acc, s) => acc + (s.quantity || 0), 0);
+                const updatedStock = {
+                  ...matchedStock,
+                  sizes: updatedSizes,
+                  quantity: totalQty,
+                  lastUpdated: getTodayString()
+                };
+
+                try {
+                  await saveStockItemData(updatedStock, matchedStock.firestoreId);
+                } catch (err) {
+                  console.error("Error descontando stock automático RTW:", err);
+                }
+              } else {
+                // Producto sin matriz de talles
+                const totalQty = Math.max(0, (matchedStock.quantity || 0) - qtySold);
+                const updatedStock = {
+                  ...matchedStock,
+                  quantity: totalQty,
+                  lastUpdated: getTodayString()
+                };
+
+                try {
+                  await saveStockItemData(updatedStock, matchedStock.firestoreId);
+                } catch (err) {
+                  console.error("Error descontando stock automático RTW:", err);
+                }
               }
             }
+          }
+        }
 
-            const totalQty = updatedSizes.length > 0
-              ? updatedSizes.reduce((acc, s) => acc + s.quantity, 0)
-              : Math.max(0, matchedStock.quantity - 1);
+        // 2. Descontar prendas Bespoke si coinciden con algún producto de stock
+        if (products && products.length > 0) {
+          for (const prod of products) {
+            if (!prod.description) continue;
+            const alreadyInRtw = (sanitizedRtwItems || []).some(r => r.desc && r.desc.toLowerCase().trim() === prod.description.toLowerCase().trim());
+            if (alreadyInRtw) continue;
 
-            const updatedStock = {
-              ...matchedStock,
-              sizes: updatedSizes,
-              quantity: totalQty,
-              lastUpdated: getTodayString()
-            };
-            try {
-              await saveStockItemData(updatedStock, matchedStock.firestoreId);
-            } catch (err) {
-              console.error("Error descontando stock automático:", err);
+            const cleanSold = prod.description.trim().toLowerCase();
+            const matchedStock = stockItems.find(s => 
+              s.name.toLowerCase().trim() === cleanSold ||
+              cleanSold.includes(s.name.toLowerCase().trim()) ||
+              s.code.toLowerCase().trim() === cleanSold
+            );
+
+            if (matchedStock && matchedStock.quantity > 0) {
+              let updatedSizes = matchedStock.sizes && matchedStock.sizes.length > 0 ? [...matchedStock.sizes] : [];
+              if (updatedSizes.length > 0) {
+                const sizeWithStockIdx = updatedSizes.findIndex(s => s.quantity > 0);
+                if (sizeWithStockIdx >= 0) {
+                  updatedSizes[sizeWithStockIdx] = {
+                    ...updatedSizes[sizeWithStockIdx],
+                    quantity: Math.max(0, updatedSizes[sizeWithStockIdx].quantity - 1)
+                  };
+                }
+              }
+
+              const totalQty = updatedSizes.length > 0
+                ? updatedSizes.reduce((acc, s) => acc + s.quantity, 0)
+                : Math.max(0, matchedStock.quantity - 1);
+
+              const updatedStock = {
+                ...matchedStock,
+                sizes: updatedSizes,
+                quantity: totalQty,
+                lastUpdated: getTodayString()
+              };
+              try {
+                await saveStockItemData(updatedStock, matchedStock.firestoreId);
+              } catch (err) {
+                console.error("Error descontando stock automático:", err);
+              }
             }
           }
         }
@@ -1273,6 +1347,32 @@ export const OrderForm: React.FC = () => {
           <Plus className="w-3.5 h-3.5" />
           <span>Agregar Producto Terminado / RTW</span>
         </button>
+
+        {rtwItems.length > 0 && (
+          <div className="bg-amber-50/80 border border-amber-300 rounded-lg p-2.5 mb-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 shadow-2xs">
+            <div>
+              <span className="text-xs font-black uppercase text-ragucci-primary flex items-center gap-1.5">
+                <span>☁️ Control de Stock en Tienda Nube</span>
+              </span>
+              <p className="text-[10.5px] text-gray-600 mt-0.5">
+                {bajadaTiendaNube 
+                  ? '✓ Marcado como ya descontado del stock online en Tienda Nube.'
+                  : '⚠️ Pendiente de descontar en Tienda Nube (también figurará una casilla en el Libro de Órdenes para tildarlo con 1 clic).'}
+              </p>
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded border border-gray-300 hover:border-ragucci-gold shadow-2xs shrink-0">
+              <input
+                type="checkbox"
+                checked={bajadaTiendaNube}
+                onChange={(e) => setBajadaTiendaNube(e.target.checked)}
+                className="w-4 h-4 accent-ragucci-gold cursor-pointer"
+              />
+              <span className="text-xs font-bold text-gray-800">
+                {bajadaTiendaNube ? '✓ Bajado de Tienda Nube' : 'Falta bajar de TN'}
+              </span>
+            </label>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-dashed border-ragucci-gold-light mb-4">
           <div>

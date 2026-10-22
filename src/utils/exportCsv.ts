@@ -21,17 +21,20 @@ export const exportOrdersToCSV = (orders: Order[], filename = 'ragucci_registro_
     "Factura",
     "N° Factura",
     "Detalle Factura",
+    "Tienda Nube",
     "Costos Totales ($)",
     "Ganancia ($)"
   ];
 
   const rows = orders.map((o) => {
     const prodsDesc = (o.products || []).map(p => p.description + (p.price ? ` ($${p.price.toLocaleString('es-AR')})` : '')).join(' + ');
-    const rtwDesc = (o.rtwItems || []).map(r => `${r.desc} (x${r.qty})` + (r.salePrice ? ` ($${(r.salePrice * r.qty).toLocaleString('es-AR')})` : '')).join(' + ');
+    const rtwDesc = (o.rtwItems || []).map(r => `${r.desc}${r.size ? ` (Talle ${r.size})` : ''}${r.color ? ` (${r.color})` : ''} (x${r.qty})` + (r.salePrice ? ` ($${(r.salePrice * r.qty).toLocaleString('es-AR')})` : '')).join(' + ');
     const fullDesc = [prodsDesc, rtwDesc].filter(Boolean).join(' | ');
 
     const isPagado = (o.saldo || 0) <= 0;
     const hasInv = Boolean(o.hasInvoice || o.invoiceNumber);
+    const hasRtw = Boolean((o.rtwItems && o.rtwItems.length > 0) || (o.origin || '').toLowerCase().includes('rtw'));
+    const tiendaNubeStatus = hasRtw ? (o.bajadaTiendaNube ? 'BAJADO' : 'PENDIENTE') : 'N/A';
 
     return [
       o.id || '',
@@ -48,6 +51,7 @@ export const exportOrdersToCSV = (orders: Order[], filename = 'ragucci_registro_
       hasInv ? 'SÍ' : 'NO',
       `"${(o.invoiceNumber || '').replace(/"/g, '""')}"`,
       `"${(o.invoiceDetails || '').replace(/"/g, '""')}"`,
+      tiendaNubeStatus,
       o.totalCost || 0,
       o.profit || 0
     ];
