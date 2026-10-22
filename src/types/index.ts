@@ -302,6 +302,9 @@ export interface AppConfig {
   saldo_anterior_comision_tomy?: number;
   sueldo_charly?: number;
   sueldo_lu?: number;
+  tiendaNubeStoreId?: string;
+  tiendaNubeAccessToken?: string;
+  tiendaNubeAutoSync?: boolean;
 }
 
 export interface CashMovement {

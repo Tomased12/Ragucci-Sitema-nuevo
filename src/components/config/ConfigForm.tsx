@@ -5,16 +5,19 @@ import { MoneyInput } from '../common/MoneyInput';
 import { UserBadge } from '../common/UserBadge';
 import { Save, Plus, Trash2, Package } from 'lucide-react';
 import { formatMoney, parseMoney } from '../../utils/formatters';
+import { testTiendaNubeConnection } from '../../services/tiendaNubeService';
 
 export const ConfigForm: React.FC = () => {
   const { config, saveConfigData, setActiveTab } = useApp();
   const [localConfig, setLocalConfig] = useState<AppConfig>({ ...config });
+  const [testingTn, setTestingTn] = useState<boolean>(false);
+  const [tnTestResult, setTnTestResult] = useState<{ success: boolean; message: string } | null>(null);
 
   const handleBaseChange = (key: keyof AppConfig, val: number) => {
     setLocalConfig({ ...localConfig, [key]: val });
   };
 
-  const handleAviosPriceChange = (key: 'percha' | 'funda' | 'bolsa' | 'bolsaplastica', val: number) => {
+  const handleAviosPriceChange = (key: keyof typeof localConfig.aviosPrecios, val: number) => {
     setLocalConfig({
       ...localConfig,
       aviosPrecios: { ...localConfig.aviosPrecios, [key]: val }
@@ -63,11 +66,20 @@ export const ConfigForm: React.FC = () => {
           Confección Base (Sastre - Santiago)
         </h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-          {(['saco', 'ambo', 'traje', 'pantalon', 'sobretodo', 'smoking', 'chaleco'] as const).map((key) => (
+          {([
+            { key: 'saco', label: 'SACO ($)' },
+            { key: 'ambo', label: 'AMBO ($)' },
+            { key: 'traje', label: 'TRAJE ($)' },
+            { key: 'pantalon', label: 'PANTALON ($)' },
+            { key: 'sobretodo', label: 'SOBRETODO ($)' },
+            { key: 'smoking', label: 'SMOKING ($)' },
+            { key: 'smoking_chaleco', label: 'SMOKING C/ CHALECO ($)' },
+            { key: 'chaleco', label: 'CHALECO ($)' },
+          ] as const).map(({ key, label }) => (
             <div key={key}>
-              <label className="block font-bold text-ragucci-primary-light mb-1 uppercase">{key} ($)</label>
+              <label className="block font-bold text-ragucci-primary-light mb-1 uppercase">{label}</label>
               <MoneyInput
-                value={localConfig[key] || 0}
+                value={localConfig[key] || (key === 'smoking_chaleco' ? 440000 : 0)}
                 onValueChange={(val) => handleBaseChange(key, val)}
               />
             </div>
@@ -103,10 +115,17 @@ export const ConfigForm: React.FC = () => {
         <h3 className="text-sm font-extrabold uppercase text-ragucci-primary border-b-2 border-ragucci-gold pb-1 mb-3 inline-block">
           Avios y Embalaje (Precios Unitarios Base)
         </h3>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-          {(['percha', 'funda', 'bolsa', 'bolsaplastica'] as const).map((key) => (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 text-xs">
+          {([
+            { key: 'percha', label: 'Percha ($)' },
+            { key: 'funda', label: 'Funda ($)' },
+            { key: 'bolsa', label: 'Bolsa ($)' },
+            { key: 'bolsaplastica', label: 'Bolsa Plástica ($)' },
+            { key: 'bolsa_ecom_chica', label: 'Bolsa E-Comers Chica ($)' },
+            { key: 'bolsa_ecom_grande', label: 'Bolsa E-Comers Grande ($)' }
+          ] as const).map(({ key, label }) => (
             <div key={key}>
-              <label className="block font-bold text-ragucci-primary-light mb-1 uppercase">{key} ($)</label>
+              <label className="block font-bold text-ragucci-primary-light mb-1 uppercase truncate" title={label}>{label}</label>
               <MoneyInput
                 value={localConfig.aviosPrecios?.[key] || 0}
                 onValueChange={(val) => handleAviosPriceChange(key, val)}
@@ -139,13 +158,13 @@ export const ConfigForm: React.FC = () => {
       {/* Arreglos por Modista */}
       <div className="border border-ragucci-gold-light p-5 rounded-lg mb-6 bg-white">
         <h3 className="text-sm font-extrabold uppercase text-ragucci-primary border-b-2 border-ragucci-gold pb-1 mb-1 inline-block">
-          Precios de Arreglos por Modista (María / Jesús / Arturo)
+          Precios de Arreglos por Modista (María / Jesús / Arturo / Raúl)
         </h3>
         <p className="text-xs text-gray-500 mb-4">
           Aquí configuras cuánto cobra cada modista por cada tipo de arreglo.
         </p>
 
-        {['MARIA', 'JESUS', 'ARTURO'].map((modista) => {
+        {['MARIA', 'JESUS', 'ARTURO', 'RAUL'].map((modista) => {
           const modistaPrices = localConfig.arreglosPrecios?.[modista] || {};
           const sortedKeys = Object.keys(modistaPrices).sort();
 
@@ -170,6 +189,110 @@ export const ConfigForm: React.FC = () => {
             </div>
           );
         })}
+      </div>
+
+      {/* Integración Directa con Tienda Nube */}
+      <div className="border-2 border-amber-300 p-5 rounded-lg mb-6 bg-gradient-to-br from-amber-50/50 to-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ragucci-gold pb-2 mb-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">☁️</span>
+            <div>
+              <h3 className="text-sm font-black uppercase text-ragucci-primary">
+                Enlace Directo con Tienda Nube (Stock Online)
+              </h3>
+              <p className="text-[11px] text-gray-500">
+                Sincroniza y descuenta automáticamente el stock en tu tienda online al registrar ventas RTW.
+              </p>
+            </div>
+          </div>
+          <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-lg border border-gray-300 hover:border-ragucci-gold shadow-2xs">
+            <input
+              type="checkbox"
+              checked={localConfig.tiendaNubeAutoSync !== false}
+              onChange={(e) => setLocalConfig({ ...localConfig, tiendaNubeAutoSync: e.target.checked })}
+              className="accent-ragucci-gold w-4 h-4 cursor-pointer"
+            />
+            <span className="text-xs font-black text-ragucci-primary">
+              Descuento Automático Activo
+            </span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs mb-4">
+          <div>
+            <label className="block text-[11px] font-black uppercase text-ragucci-primary mb-1">
+              Store ID de Tienda Nube (ID de Tienda)
+            </label>
+            <input
+              type="text"
+              placeholder="Ej: 1234567 (figura en la URL de tu panel admin)"
+              value={localConfig.tiendaNubeStoreId || ''}
+              onChange={(e) => setLocalConfig({ ...localConfig, tiendaNubeStoreId: e.target.value })}
+              className="w-full p-2 border border-gray-300 rounded font-mono font-bold text-xs focus:outline-none focus:border-ragucci-gold bg-white"
+            />
+            <span className="text-[10px] text-gray-500 block mt-1">
+              Ej: si entras a <code>admin.tiendanube.com/admin/1234567/</code>, tu Store ID es <code>1234567</code>.
+            </span>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-black uppercase text-ragucci-primary mb-1">
+              Access Token (Token de API)
+            </label>
+            <input
+              type="password"
+              placeholder="Ej: a1b2c3d4e5f6..."
+              value={localConfig.tiendaNubeAccessToken || ''}
+              onChange={(e) => setLocalConfig({ ...localConfig, tiendaNubeAccessToken: e.target.value })}
+              className="w-full p-2 border border-gray-300 rounded font-mono font-bold text-xs focus:outline-none focus:border-ragucci-gold bg-white"
+            />
+            <span className="text-[10px] text-gray-500 block mt-1">
+              Token de acceso generado en el Portal de Partners o API de Tienda Nube.
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-amber-200">
+          <button
+            type="button"
+            disabled={testingTn}
+            onClick={async () => {
+              if (!localConfig.tiendaNubeStoreId || !localConfig.tiendaNubeAccessToken) {
+                alert("Ingresa el Store ID y el Access Token para realizar la prueba.");
+                return;
+              }
+              setTestingTn(true);
+              setTnTestResult(null);
+              const res = await testTiendaNubeConnection(localConfig.tiendaNubeStoreId, localConfig.tiendaNubeAccessToken);
+              setTestingTn(false);
+              if (res.success && res.store) {
+                setTnTestResult({
+                  success: true,
+                  message: `Conexión exitosa con "${res.store.name}" (ID: ${res.store.id}). Tu tienda está enlazada.`
+                });
+              } else {
+                setTnTestResult({
+                  success: false,
+                  message: res.error || "No se pudo conectar con Tienda Nube. Revisa las credenciales."
+                });
+              }
+            }}
+            className="bg-ragucci-primary text-ragucci-gold hover:bg-ragucci-primary-light font-black px-4 py-2 rounded text-xs uppercase flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+          >
+            <span>{testingTn ? '⏳ Probando conexión...' : '🔌 Probar Conexión con Tienda Nube'}</span>
+          </button>
+
+          {tnTestResult && (
+            <div className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 ${
+              tnTestResult.success 
+                ? 'bg-emerald-50 text-emerald-900 border-emerald-300' 
+                : 'bg-red-50 text-red-900 border-red-300'
+            }`}>
+              <span>{tnTestResult.success ? '✅' : '⚠️'}</span>
+              <span>{tnTestResult.message}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       <button

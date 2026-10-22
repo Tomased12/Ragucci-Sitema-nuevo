@@ -7,6 +7,7 @@ import { RTWBlock } from './RTWBlock';
 import { MoneyInput } from '../common/MoneyInput';
 import { InteractiveMeasuresSheet } from '../common/InteractiveMeasuresSheet';
 import { Plus, Check, X, Ruler, DollarSign, FileText, History } from 'lucide-react';
+import { deductTiendaNubeStock } from '../../services/tiendaNubeService';
 
 export const OrderForm: React.FC = () => {
   const { orders, config, stockItems, saveStockItemData, editingOrderId, setEditingOrderId, saveOrderData, setActiveTab, dolarBlueVenta } = useApp();
@@ -711,9 +712,41 @@ export const OrderForm: React.FC = () => {
             }
           }
         }
+
+        // 3. Sincronización automática directa con Tienda Nube (si está configurada)
+        let tnMessages: string[] = [];
+        if (config.tiendaNubeStoreId && config.tiendaNubeAccessToken && config.tiendaNubeAutoSync !== false && sanitizedRtwItems && sanitizedRtwItems.length > 0) {
+          for (const rtw of sanitizedRtwItems) {
+            if (!rtw.desc) continue;
+            try {
+              const tnResult = await deductTiendaNubeStock(config, {
+                desc: rtw.desc,
+                stockCode: rtw.stockCode,
+                size: rtw.size,
+                qty: rtw.qty || 1
+              });
+              if (tnResult.success) {
+                tnMessages.push(tnResult.message);
+                orderPayload.bajadaTiendaNube = true;
+              }
+            } catch (tnErr) {
+              console.error("Error al descontar stock en Tienda Nube:", tnErr);
+            }
+          }
+          if (orderPayload.bajadaTiendaNube) {
+            await saveOrderData(orderPayload, editingOrderId || undefined);
+          }
+        }
+
+        if (tnMessages.length > 0) {
+          alert(`✅ Orden guardada con éxito.\nStock físico descontado.\n${tnMessages.join('\n')}`);
+        } else {
+          alert(editingOrderId ? "Orden actualizada en la nube con éxito." : "Orden guardada en la nube con éxito y stock descontado.");
+        }
+      } else {
+        alert("Orden actualizada en la nube con éxito.");
       }
 
-      alert(editingOrderId ? "Orden actualizada en la nube con éxito." : "Orden guardada en la nube con éxito y stock descontado.");
       resetForm();
       setActiveTab('registro');
     } catch (e) {
