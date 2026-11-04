@@ -210,6 +210,24 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ order, isOpe
           );
         })}
 
+        {order.tiendaNubeOrderNumber && (
+          <div className="p-2.5 rounded-lg bg-sky-50 border border-sky-300 text-xs space-y-1 mb-2">
+            <div className="flex items-center justify-between">
+              <span className="font-extrabold text-sky-950 flex items-center gap-1.5">
+                <span>☁️ Venta Tienda Nube #{order.tiendaNubeOrderNumber}</span>
+              </span>
+              <span className="text-[10px] font-black bg-sky-200 text-sky-900 px-2 py-0.5 rounded">
+                Tienda Online
+              </span>
+            </div>
+            {order.shippingAddress && (
+              <p className="text-[11px] text-sky-900">
+                📍 <strong>Envío a:</strong> {order.shippingAddress} {order.shippingCarrier ? `(${order.shippingCarrier})` : ''}
+              </p>
+            )}
+          </div>
+        )}
+
         {order.rtwItems && order.rtwItems.length > 0 && (
           <div className="pt-2 flex items-center justify-between text-xs">
             <span className="font-bold text-gray-600">Estado en Tienda Nube:</span>

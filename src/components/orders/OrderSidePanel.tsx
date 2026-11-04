@@ -641,6 +641,24 @@ export const OrderSidePanel: React.FC<Props> = ({
                     })}
                   </div>
 
+                  {order.tiendaNubeOrderNumber && (
+                    <div className="mt-2.5 p-2.5 rounded-lg bg-sky-50 border border-sky-300 text-xs shadow-2xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-black text-sky-950 text-[11px]">
+                          ☁️ Venta Tienda Nube #{order.tiendaNubeOrderNumber}
+                        </span>
+                        <span className="text-[9px] font-black bg-sky-200 text-sky-900 px-1.5 py-0.2 rounded">
+                          Venta Online
+                        </span>
+                      </div>
+                      {order.shippingAddress && (
+                        <p className="text-[10px] text-sky-900 mt-1 font-medium">
+                          📍 <strong>Destino:</strong> {order.shippingAddress} {order.shippingCarrier ? `· ${order.shippingCarrier}` : ''}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {/* Tarjeta de Control Tienda Nube */}
                   <div className={`mt-2.5 p-2.5 rounded-lg border flex items-center justify-between transition-all ${
                     order.bajadaTiendaNube

@@ -10,11 +10,12 @@ import { Modal } from '../common/Modal';
 import { MoneyInput } from '../common/MoneyInput';
 import { UserBadge } from '../common/UserBadge';
 import { InteractiveMeasuresSheet } from '../common/InteractiveMeasuresSheet';
-import { Search, Eye, Edit, Plus, Trash2, MessageCircle, FileSpreadsheet, Clock, AlertTriangle, Ruler, User, FileText, CheckCircle2, ChevronRight, CreditCard } from 'lucide-react';
+import { Search, Eye, Edit, Plus, Trash2, MessageCircle, FileSpreadsheet, Clock, AlertTriangle, Ruler, User, FileText, CheckCircle2, ChevronRight, CreditCard, RefreshCw } from 'lucide-react';
 import { exportOrdersToCSV } from '../../utils/exportCsv';
+import { deductTiendaNubeStock, syncTiendaNubeOrders } from '../../services/tiendaNubeService';
 
 export const OrderTable: React.FC = () => {
-  const { orders, saveOrderData, removeOrderData, setEditingOrderId, setActiveTab } = useApp();
+  const { orders, config, stockItems, saveStockItemData, saveOrderData, removeOrderData, setEditingOrderId, setActiveTab } = useApp();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMonth, setFilterMonth] = useState('all');
@@ -92,9 +93,87 @@ export const OrderTable: React.FC = () => {
     }
   };
 
+  const [isSyncingTiendaNube, setIsSyncingTiendaNube] = useState(false);
+
+  const handleSyncTiendaNube = async (isManual: boolean = true) => {
+    if (!config.tiendaNubeStoreId || !config.tiendaNubeAccessToken) {
+      if (isManual) {
+        alert("Para sincronizar ventas de Tienda Nube, ingresa tu Store ID y Access Token en Ajustes.");
+      }
+      return;
+    }
+
+    setIsSyncingTiendaNube(true);
+    try {
+      const res = await syncTiendaNubeOrders(
+        config,
+        orders,
+        saveOrderData,
+        stockItems,
+        saveStockItemData
+      );
+
+      if (res.success) {
+        if (res.importedCount > 0) {
+          setToastMsg(`☁️ ¡Se importaron ${res.importedCount} ventas online de Tienda Nube!`);
+        } else if (isManual) {
+          setToastMsg(`✓ Tienda Nube al día: No hay ventas online nuevas pendientes.`);
+        }
+      } else if (isManual) {
+        setToastMsg(`⚠️ Tienda Nube: ${res.message}`);
+      }
+      setTimeout(() => setToastMsg(null), 4000);
+    } catch (err: any) {
+      console.error("Error sincronizando Tienda Nube:", err);
+      if (isManual) {
+        setToastMsg(`⚠️ Error al sincronizar con Tienda Nube.`);
+        setTimeout(() => setToastMsg(null), 3500);
+      }
+    } finally {
+      setIsSyncingTiendaNube(false);
+    }
+  };
+
+  // Auto-sync silencioso al cargar si Tienda Nube está configurada y habilitada
+  const hasAutoSyncedRef = useRef(false);
+  useEffect(() => {
+    if (
+      !hasAutoSyncedRef.current &&
+      config.tiendaNubeStoreId &&
+      config.tiendaNubeAccessToken &&
+      config.tiendaNubeAutoSync !== false
+    ) {
+      hasAutoSyncedRef.current = true;
+      handleSyncTiendaNube(false);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.tiendaNubeStoreId, config.tiendaNubeAccessToken, config.tiendaNubeAutoSync]);
+
   const handleToggleTiendaNube = async (order: Order, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const nextVal = !order.bajadaTiendaNube;
+
+    // Si se marca como bajado y Tienda Nube está configurada, descontar en vivo
+    let tnFeedback = '';
+    if (nextVal && config.tiendaNubeStoreId && config.tiendaNubeAccessToken && config.tiendaNubeAutoSync !== false) {
+      const rtws = order.rtwItems || [];
+      for (const r of rtws) {
+        try {
+          const res = await deductTiendaNubeStock(config, {
+            desc: r.desc,
+            stockCode: r.stockCode,
+            size: r.size,
+            qty: r.qty || 1
+          });
+          if (res.success) {
+            tnFeedback = ` (descontado online en Tienda Nube)`;
+          }
+        } catch (tnErr) {
+          console.warn("Error descontando de Tienda Nube:", tnErr);
+        }
+      }
+    }
+
     const updatedOrder: Order = {
       ...order,
       bajadaTiendaNube: nextVal,
@@ -109,8 +188,8 @@ export const OrderTable: React.FC = () => {
       if (selectedOrder && selectedOrder.firestoreId === order.firestoreId) {
         setSelectedOrder(updatedOrder);
       }
-      setToastMsg(nextVal ? `✅ ${order.client}: Bajado de Tienda Nube` : `☁️ ${order.client}: Marcado pendiente Tienda Nube`);
-      setTimeout(() => setToastMsg(null), 3000);
+      setToastMsg(nextVal ? `✅ ${order.client}: Bajado de Tienda Nube${tnFeedback}` : `☁️ ${order.client}: Marcado pendiente Tienda Nube`);
+      setTimeout(() => setToastMsg(null), 3500);
     } catch (err) {
       console.error(err);
       alert('Error al actualizar el estado de Tienda Nube.');
@@ -634,13 +713,32 @@ export const OrderTable: React.FC = () => {
         <h2 className="text-lg md:text-xl font-extrabold uppercase text-ragucci-primary inline-block tracking-wide">
           Libro de Órdenes y Flujo de Trabajo
         </h2>
-        <button
-          onClick={() => exportOrdersToCSV(filteredOrders, `ragucci_ordenes_${filterMonth}.csv`)}
-          className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold py-1.5 px-3.5 rounded transition-all cursor-pointer shadow-sm"
-        >
-          <FileSpreadsheet className="w-4 h-4" />
-          <span>📊 Exportar a Excel (.csv)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {Boolean(config.tiendaNubeStoreId && config.tiendaNubeAccessToken) && (
+            <button
+              type="button"
+              onClick={() => handleSyncTiendaNube(true)}
+              disabled={isSyncingTiendaNube}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-black uppercase transition-all cursor-pointer shadow-sm border ${
+                isSyncingTiendaNube
+                  ? 'bg-sky-100 text-sky-800 border-sky-300'
+                  : 'bg-sky-600 hover:bg-sky-700 text-white border-sky-700'
+              }`}
+              title="Traer ventas online de Tienda Nube automáticamente al Libro de Órdenes"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingTiendaNube ? 'animate-spin' : ''}`} />
+              <span>{isSyncingTiendaNube ? 'Sincronizando...' : '☁️ Sincronizar Tienda Nube'}</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => exportOrdersToCSV(filteredOrders, `ragucci_ordenes_${filterMonth}.csv`)}
+            className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold py-1.5 px-3.5 rounded transition-all cursor-pointer shadow-sm"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>📊 Exportar a Excel (.csv)</span>
+          </button>
+        </div>
       </div>
 
       {/* Sub-Menu Switcher inside Registro: Libro de Órdenes vs Fichas de Medidas */}

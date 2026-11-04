@@ -197,6 +197,29 @@ export default async function handler(req, res) {
       });
     }
 
+    // 5. Obtener órdenes de Tienda Nube (ventas online)
+    if (action === 'get_orders' || action === 'orders') {
+      const status = req.body?.status || req.query?.status || 'any';
+      const perPage = req.body?.perPage || req.query?.perPage || 50;
+      const qStatus = status === 'any' ? '' : `&status=${status}`;
+
+      const resp = await fetch(`https://api.tiendanube.com/v1/${cleanStoreId}/orders?per_page=${perPage}${qStatus}`, {
+        method: "GET",
+        headers: tnHeaders
+      });
+
+      if (!resp.ok) {
+        const errorText = await resp.text();
+        return res.status(resp.status).json({ success: false, error: `Error obteniendo órdenes: ${errorText}` });
+      }
+
+      const orders = await resp.json();
+      return res.status(200).json({ 
+        success: true, 
+        orders: Array.isArray(orders) ? orders : [] 
+      });
+    }
+
     return res.status(400).json({ success: false, error: `Acción desconocida: ${action}` });
 
   } catch (error) {

@@ -5,12 +5,13 @@ import { MoneyInput } from '../common/MoneyInput';
 import { UserBadge } from '../common/UserBadge';
 import { Save, Plus, Trash2, Package } from 'lucide-react';
 import { formatMoney, parseMoney } from '../../utils/formatters';
-import { testTiendaNubeConnection } from '../../services/tiendaNubeService';
+import { testTiendaNubeConnection, syncTiendaNubeOrders } from '../../services/tiendaNubeService';
 
 export const ConfigForm: React.FC = () => {
-  const { config, saveConfigData, setActiveTab } = useApp();
+  const { config, saveConfigData, setActiveTab, orders, saveOrderData, stockItems, saveStockItemData } = useApp();
   const [localConfig, setLocalConfig] = useState<AppConfig>({ ...config });
   const [testingTn, setTestingTn] = useState<boolean>(false);
+  const [syncingTn, setSyncingTn] = useState<boolean>(false);
   const [tnTestResult, setTnTestResult] = useState<{ success: boolean; message: string } | null>(null);
 
   const handleBaseChange = (key: keyof AppConfig, val: number) => {
@@ -253,34 +254,72 @@ export const ConfigForm: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-amber-200">
-          <button
-            type="button"
-            disabled={testingTn}
-            onClick={async () => {
-              if (!localConfig.tiendaNubeStoreId || !localConfig.tiendaNubeAccessToken) {
-                alert("Ingresa el Store ID y el Access Token para realizar la prueba.");
-                return;
-              }
-              setTestingTn(true);
-              setTnTestResult(null);
-              const res = await testTiendaNubeConnection(localConfig.tiendaNubeStoreId, localConfig.tiendaNubeAccessToken);
-              setTestingTn(false);
-              if (res.success && res.store) {
-                setTnTestResult({
-                  success: true,
-                  message: `Conexión exitosa con "${res.store.name}" (ID: ${res.store.id}). Tu tienda está enlazada.`
-                });
-              } else {
-                setTnTestResult({
-                  success: false,
-                  message: res.error || "No se pudo conectar con Tienda Nube. Revisa las credenciales."
-                });
-              }
-            }}
-            className="bg-ragucci-primary text-ragucci-gold hover:bg-ragucci-primary-light font-black px-4 py-2 rounded text-xs uppercase flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
-          >
-            <span>{testingTn ? '⏳ Probando conexión...' : '🔌 Probar Conexión con Tienda Nube'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={testingTn}
+              onClick={async () => {
+                if (!localConfig.tiendaNubeStoreId || !localConfig.tiendaNubeAccessToken) {
+                  alert("Ingresa el Store ID y el Access Token para realizar la prueba.");
+                  return;
+                }
+                setTestingTn(true);
+                setTnTestResult(null);
+                const res = await testTiendaNubeConnection(localConfig.tiendaNubeStoreId, localConfig.tiendaNubeAccessToken);
+                setTestingTn(false);
+                if (res.success && res.store) {
+                  setTnTestResult({
+                    success: true,
+                    message: `Conexión exitosa con "${res.store.name}" (ID: ${res.store.id}). Tu tienda está enlazada.`
+                  });
+                } else {
+                  setTnTestResult({
+                    success: false,
+                    message: res.error || "No se pudo conectar con Tienda Nube. Revisa las credenciales."
+                  });
+                }
+              }}
+              className="bg-ragucci-primary text-ragucci-gold hover:bg-ragucci-primary-light font-black px-4 py-2 rounded text-xs uppercase flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+            >
+              <span>{testingTn ? '⏳ Probando conexión...' : '🔌 Probar Conexión'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={syncingTn || testingTn}
+              onClick={async () => {
+                if (!localConfig.tiendaNubeStoreId || !localConfig.tiendaNubeAccessToken) {
+                  alert("Ingresa el Store ID y el Access Token de Tienda Nube.");
+                  return;
+                }
+                setSyncingTn(true);
+                setTnTestResult(null);
+                try {
+                  const res = await syncTiendaNubeOrders(
+                    localConfig,
+                    orders,
+                    saveOrderData,
+                    stockItems,
+                    saveStockItemData
+                  );
+                  setSyncingTn(false);
+                  setTnTestResult({
+                    success: res.success,
+                    message: res.message
+                  });
+                } catch (e: any) {
+                  setSyncingTn(false);
+                  setTnTestResult({
+                    success: false,
+                    message: e.message || "Error al sincronizar con Tienda Nube."
+                  });
+                }
+              }}
+              className="bg-sky-600 hover:bg-sky-700 text-white font-black px-4 py-2 rounded text-xs uppercase flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+            >
+              <span>{syncingTn ? '⏳ Sincronizando órdenes...' : '☁️ Sincronizar e Importar Ventas Ahora'}</span>
+            </button>
+          </div>
 
           {tnTestResult && (
             <div className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 ${

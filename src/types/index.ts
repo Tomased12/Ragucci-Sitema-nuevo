@@ -276,6 +276,10 @@ export interface Order {
   invoiceNumber?: string;
   invoiceDetails?: string;
   bajadaTiendaNube?: boolean;
+  tiendaNubeOrderId?: number | string;
+  tiendaNubeOrderNumber?: number | string;
+  shippingAddress?: string;
+  shippingCarrier?: string;
   createdBy?: UserInitial;
   updatedBy?: UserInitial;
 }

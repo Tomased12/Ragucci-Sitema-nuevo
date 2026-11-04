@@ -600,6 +600,7 @@ export const OrderForm: React.FC = () => {
       // Auto-descontar stock de productos RTW al emitir una venta nueva
       if (!editingOrderId) {
         // 1. Descontar stock para rtwItems respetando talle exacto y cantidad
+        const tnDeductionsSuccess: string[] = [];
         if (sanitizedRtwItems && sanitizedRtwItems.length > 0) {
           for (const rtw of sanitizedRtwItems) {
             if (!rtw.desc && !rtw.stockId && !rtw.stockCode) continue;
@@ -665,6 +666,37 @@ export const OrderForm: React.FC = () => {
                 }
               }
             }
+
+            // 1.1 Descuento en tiempo real en Tienda Nube (si está configurada y habilitada)
+            if (config.tiendaNubeAutoSync !== false && config.tiendaNubeStoreId && config.tiendaNubeAccessToken) {
+              try {
+                const tnRes = await deductTiendaNubeStock(config, {
+                  desc: rtw.desc,
+                  stockCode: rtw.stockCode,
+                  size: rtw.size,
+                  qty: qtySold
+                });
+                if (tnRes.success) {
+                  rtw.bajadaTiendaNube = true;
+                  tnDeductionsSuccess.push(`"${rtw.desc}" (Talle ${rtw.size || 'único'}): ${tnRes.previousStock} → ${tnRes.newStock} u.`);
+                }
+              } catch (tnErr) {
+                console.warn("No se pudo descontar automáticamente en Tienda Nube:", tnErr);
+              }
+            }
+          }
+
+          // Si se descontó en Tienda Nube, actualizar la orden en Firebase para reflejar bajadaTiendaNube = true
+          if (tnDeductionsSuccess.length > 0) {
+            try {
+              await saveOrderData({
+                ...orderPayload,
+                bajadaTiendaNube: true,
+                rtwItems: sanitizedRtwItems
+              }, editingOrderId || undefined);
+            } catch (syncErr) {
+              console.warn("Error actualizando bajadaTiendaNube en orden:", syncErr);
+            }
           }
         }
 
@@ -713,33 +745,8 @@ export const OrderForm: React.FC = () => {
           }
         }
 
-        // 3. Sincronización automática directa con Tienda Nube (si está configurada)
-        let tnMessages: string[] = [];
-        if (config.tiendaNubeStoreId && config.tiendaNubeAccessToken && config.tiendaNubeAutoSync !== false && sanitizedRtwItems && sanitizedRtwItems.length > 0) {
-          for (const rtw of sanitizedRtwItems) {
-            if (!rtw.desc) continue;
-            try {
-              const tnResult = await deductTiendaNubeStock(config, {
-                desc: rtw.desc,
-                stockCode: rtw.stockCode,
-                size: rtw.size,
-                qty: rtw.qty || 1
-              });
-              if (tnResult.success) {
-                tnMessages.push(tnResult.message);
-                orderPayload.bajadaTiendaNube = true;
-              }
-            } catch (tnErr) {
-              console.error("Error al descontar stock en Tienda Nube:", tnErr);
-            }
-          }
-          if (orderPayload.bajadaTiendaNube) {
-            await saveOrderData(orderPayload, editingOrderId || undefined);
-          }
-        }
-
-        if (tnMessages.length > 0) {
-          alert(`✅ Orden guardada con éxito.\nStock físico descontado.\n${tnMessages.join('\n')}`);
+        if (tnDeductionsSuccess.length > 0) {
+          alert(`✅ Orden guardada con éxito en la nube.\n📦 Stock físico del local descontado.\n☁️ Tienda Nube: Stock online actualizado en tiempo real:\n• ${tnDeductionsSuccess.join('\n• ')}`);
         } else {
           alert(editingOrderId ? "Orden actualizada en la nube con éxito." : "Orden guardada en la nube con éxito y stock descontado.");
         }
