@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { FinancialCommitment, FinancialCommitmentInstallment } from '../../types';
-import { formatMoney, formatDate } from '../../utils/formatters';
+import { formatMoney, formatDate, getTodayString } from '../../utils/formatters';
 import { Modal } from '../common/Modal';
 import { MoneyInput } from '../common/MoneyInput';
 import { CreditCard, Plus, CheckCircle, Clock, Trash2, Calendar, ChevronDown, ChevronUp, Wallet, ShieldCheck, Crown, DollarSign, Edit3, TrendingUp, BarChart3 } from 'lucide-react';
@@ -57,14 +57,14 @@ export const SaldosDashboard: React.FC = () => {
   // Debit Action Modal State
   const [debitInstallmentTarget, setDebitInstallmentTarget] = useState<{ commitment: FinancialCommitment; installment: FinancialCommitmentInstallment } | null>(null);
   const [debitAccount, setDebitAccount] = useState<'banco' | 'efectivo'>('banco');
-  const [debitDate, setDebitDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [debitDate, setDebitDate] = useState(() => getTodayString());
   const [debitAmountPay, setDebitAmountPay] = useState<number>(0);
 
   // Tomy Commission State & Modals
   const [showPagoTomyModal, setShowPagoTomyModal] = useState(false);
   const [showEditSaldoAnteriorTomyModal, setShowEditSaldoAnteriorTomyModal] = useState(false);
   const [pagoTomyAmount, setPagoTomyAmount] = useState<number>(0);
-  const [pagoTomyDate, setPagoTomyDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [pagoTomyDate, setPagoTomyDate] = useState(() => getTodayString());
   const [pagoTomyAccount, setPagoTomyAccount] = useState<'banco' | 'efectivo'>('banco');
   const [pagoTomyNotes, setPagoTomyNotes] = useState('');
   const [saldoAnteriorTomyInput, setSaldoAnteriorTomyInput] = useState<number>(config.saldo_anterior_comision_tomy || 0);

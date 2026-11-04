@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini Live - Agente de Voz en Tiempo Real</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Outfit', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          },
+          colors: {
+            brand: {
+              50: '#ecfeff',
+              500: '#06b6d4',
+              600: '#0891b2',
+              900: '#164e63'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .orb-glow {
+      box-shadow: 0 0 50px -10px rgba(6, 182, 212, 0.5);
+    }
+    .orb-pulse {
+      animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulse-ring {
+      0%, 100% { transform: scale(1); opacity: 0.8; }
+      50% { transform: scale(1.08); opacity: 1; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans selection:bg-cyan-500 selection:text-white">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center font-bold text-white shadow-md shadow-cyan-900/40">
+          G
+        </div>
+        <div>
+          <h1 class="font-bold text-base leading-none tracking-tight text-white flex items-center gap-2">
+            Gemini Live Voice Agent
+            <span class="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-cyan-950/80 text-cyan-400 border border-cyan-800/50">Multimodal</span>
+          </h1>
+          <p class="text-xs text-slate-400">Audio bidireccional PCM 16kHz &harr; 24kHz con Barge-in y Tools</p>
+        </div>
+      </div>
+      <div id="statusBadge" class="flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-800 text-xs font-mono border border-slate-700 text-slate-400">
+        <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="statusText">Desconectado</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="flex-1 max-w-4xl w-full mx-auto p-4 flex flex-col gap-6">
+
+    <!-- Orbe Visualizador y Estado -->
+    <div class="bg-gradient-to-b from-slate-900/90 to-slate-900/40 border border-slate-800 rounded-2xl p-6 flex flex-col items-center justify-center relative overflow-hidden shadow-xl">
+      <!-- Glow background -->
+      <div class="absolute -top-24 w-72 h-72 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+      <!-- Orbe Dinámico -->
+      <div id="orbContainer" class="relative my-4 flex items-center justify-center">
+        <div id="orbRing" class="w-28 h-28 rounded-full border-2 border-slate-700/60 flex items-center justify-center transition-all duration-300">
+          <div id="orbCore" class="w-20 h-20 rounded-full bg-gradient-to-tr from-slate-800 to-slate-700 flex items-center justify-center transition-all duration-300 shadow-inner">
+            <svg id="micIcon" class="w-8 h-8 text-slate-500 transition-colors duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Nivel de Micrófono (VU Meter) -->
+      <div class="w-48 h-1.5 bg-slate-800 rounded-full overflow-hidden my-2">
+        <div id="vuBar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 w-0 transition-all duration-75"></div>
+      </div>
+
+      <!-- Indicador textual de actividad -->
+      <p id="activityText" class="text-xs font-mono text-slate-400 mt-1">Listo para iniciar sesión de voz</p>
+
+      <!-- Botones de Control Principal -->
+      <div class="flex items-center gap-3 mt-6">
+        <button id="btnConnect" class="px-6 py-2.5 rounded-xl font-medium text-sm flex items-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-lg shadow-cyan-900/30 transition-all active:scale-95">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          Conectar y Hablar
+        </button>
+
+        <button id="btnDisconnect" disabled class="px-5 py-2.5 rounded-xl font-medium text-sm flex items-center gap-2 bg-slate-800 text-slate-500 border border-slate-700 transition-all cursor-not-allowed">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+          </svg>
+          Detener
+        </button>
+      </div>
+    </div>
+
+    <!-- Feed de Transcripción y Herramientas (Log interactivo) -->
+    <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 flex flex-col flex-1 min-h-[320px] shadow-lg">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800/80 mb-3">
+        <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+          Registro de Conversación y Herramientas
+        </h2>
+        <button id="btnClearLogs" class="text-xs text-slate-500 hover:text-slate-300 font-mono transition">Limpiar</button>
+      </div>
+
+      <!-- Mensajes -->
+      <div id="logContainer" class="flex-1 overflow-y-auto space-y-3 pr-1 text-sm font-sans max-h-[380px]">
+        <div class="text-slate-500 text-xs text-center py-8 font-mono">
+          Pulsa "Conectar y Hablar" para iniciar la conexión en tiempo real con Gemini Live.
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-900 py-3 text-center text-xs text-slate-600 font-mono">
+    FastAPI &bull; WebSockets &bull; Gemini Multimodal Live API &bull; Web Audio API
+  </footer>
+
+  <!-- Script del Agente de Voz -->
+  <script>
+    // Variables de Estado
+    let ws = null;
+    let inputAudioContext = null;
+    let audioStream = null;
+    let audioWorkletNode = null;
+    let scriptProcessor = null;
+    let playbackAudioContext = null;
+    let activeAudioSources = [];
+    let nextStartTime = 0;
+    let isConnected = false;
+    let analyserNode = null;
+    let vuAnimationId = null;
+
+    // Elementos DOM
+    const btnConnect = document.getElementById('btnConnect');
+    const btnDisconnect = document.getElementById('btnDisconnect');
+    const btnClearLogs = document.getElementById('btnClearLogs');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const statusBadge = document.getElementById('statusBadge');
+    const activityText = document.getElementById('activityText');
+    const orbRing = document.getElementById('orbRing');
+    const orbCore = document.getElementById('orbCore');
+    const micIcon = document.getElementById('micIcon');
+    const vuBar = document.getElementById('vuBar');
+    const logContainer = document.getElementById('logContainer');
+
+    function updateStatus(state, label) {
+      statusText.textContent = label;
+      if (state === 'connected') {
+        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        statusBadge.className = 'flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-950/70 text-xs font-mono border border-emerald-700/60 text-emerald-300';
+        orbRing.className = 'w-28 h-28 rounded-full border-2 border-cyan-500/80 flex items-center justify-center orb-glow orb-pulse transition-all duration-300';
+        orbCore.className = 'w-20 h-20 rounded-full bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center transition-all duration-300';
+        micIcon.className = 'w-8 h-8 text-white transition-colors duration-300';
+        activityText.textContent = 'En vivo: Escuchando micrófono...';
+      } else if (state === 'connecting') {
+        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+        statusBadge.className = 'flex items-center space-x-2 px-3 py-1 rounded-full bg-amber-950/70 text-xs font-mono border border-amber-700/60 text-amber-300';
+        activityText.textContent = 'Conectando con servidor y Gemini Live...';
+      } else {
+        statusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        statusBadge.className = 'flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-800 text-xs font-mono border border-slate-700 text-slate-400';
+        orbRing.className = 'w-28 h-28 rounded-full border-2 border-slate-700/60 flex items-center justify-center transition-all duration-300';
+        orbCore.className = 'w-20 h-20 rounded-full bg-gradient-to-tr from-slate-800 to-slate-700 flex items-center justify-center transition-all duration-300';
+        micIcon.className = 'w-8 h-8 text-slate-500 transition-colors duration-300';
+        activityText.textContent = 'Sesión finalizada. Micrófono inactivo.';
+        vuBar.style.width = '0%';
+      }
+    }
+
+    function appendLog(type, content, extra = null) {
+      if (logContainer.querySelector('.text-center')) {
+        logContainer.innerHTML = '';
+      }
+
+      const row = document.createElement('div');
+      row.className = 'flex flex-col gap-1 p-2.5 rounded-xl transition text-xs';
+
+      if (type === 'transcript') {
+        row.className += ' bg-slate-800/60 border border-slate-700/60 text-slate-200';
+        row.innerHTML = `<div class="flex items-center gap-1.5 font-semibold text-cyan-400"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span> Gemini:</div><div class="leading-relaxed pl-3">${escapeHtml(content)}</div>`;
+      } else if (type === 'tool_call') {
+        row.className += ' bg-amber-950/30 border border-amber-800/50 text-amber-200 font-mono';
+        row.innerHTML = `<div class="flex items-center gap-1.5 font-bold text-amber-400">⚙️ Ejecutando Herramienta: <span class="underline">${escapeHtml(content)}</span></div><div class="text-[11px] text-amber-300/80 pl-5">Argumentos: ${escapeHtml(JSON.stringify(extra || {}))}</div>`;
+      } else if (type === 'tool_response') {
+        row.className += ' bg-emerald-950/30 border border-emerald-800/50 text-emerald-200 font-mono';
+        row.innerHTML = `<div class="flex items-center gap-1.5 font-bold text-emerald-400">✅ Respuesta de Herramienta: <span>${escapeHtml(content)}</span></div><div class="text-[11px] text-emerald-300/80 pl-5">${escapeHtml(JSON.stringify(extra || {}))}</div>`;
+      } else if (type === 'interrupted') {
+        row.className += ' bg-rose-950/40 border border-rose-800/60 text-rose-300';
+        row.innerHTML = `<div class="flex items-center gap-1.5 font-bold text-rose-400">🛑 Barge-in (Interrupción):</div><div class="pl-3">${escapeHtml(content)}</div>`;
+      } else if (type === 'error') {
+        row.className += ' bg-red-950/60 border border-red-800/80 text-red-200';
+        row.innerHTML = `<div class="font-bold text-red-400">❌ Error:</div><div class="pl-3">${escapeHtml(content)}</div>`;
+      } else {
+        row.className += ' bg-slate-800/30 text-slate-400 font-mono';
+        row.innerHTML = `<div>${escapeHtml(content)}</div>`;
+      }
+
+      logContainer.appendChild(row);
+      logContainer.scrollTop = logContainer.scrollHeight;
+    }
+
+    function escapeHtml(text) {
+      if (typeof text !== 'string') text = String(text);
+      return text.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    // Interrupción de Audio en Reproductor (Barge-in)
+    function stopActiveAudioPlayback() {
+      for (const src of activeAudioSources) {
+        try {
+          src.stop();
+        } catch (e) {}
+      }
+      activeAudioSources = [];
+      if (playbackAudioContext) {
+        nextStartTime = playbackAudioContext.currentTime;
+      }
+    }
+
+    // Inicializar Captura de Micrófono a 16kHz PCM
+    async function startAudioCapture() {
+      // 1. Obtener stream de micrófono con cancelación de eco
+      audioStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+
+      // 2. Crear contexto de audio de entrada
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      inputAudioContext = new AudioCtx();
+      const sourceSampleRate = inputAudioContext.sampleRate;
+      const targetSampleRate = 16000;
+
+      const mediaSource = inputAudioContext.createMediaStreamSource(audioStream);
+
+      // 3. Analizador de volumen para VU meter
+      analyserNode = inputAudioContext.createAnalyser();
+      analyserNode.fftSize = 64;
+      mediaSource.connect(analyserNode);
+
+      startVuMeter();
+
+      // 4. Procesador para extraer Float32, resamplear a 16kHz y convertir a Int16Array (PCM 16-bit)
+      const bufferSize = 2048;
+      scriptProcessor = inputAudioContext.createScriptProcessor(bufferSize, 1, 1);
+
+      scriptProcessor.onaudioprocess = (e) => {
+        if (!isConnected || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+        const inputChannelData = e.inputBuffer.getChannelData(0);
+
+        // Resampleo lineal de sourceSampleRate a 16000 Hz
+        let resampledData;
+        if (sourceSampleRate === targetSampleRate) {
+          resampledData = inputChannelData;
+        } else {
+          const ratio = sourceSampleRate / targetSampleRate;
+          const newLength = Math.round(inputChannelData.length / ratio);
+          resampledData = new Float32Array(newLength);
+          for (let i = 0; i < newLength; i++) {
+            const originIndex = i * ratio;
+            const indexBefore = Math.floor(originIndex);
+            const indexAfter = Math.min(inputChannelData.length - 1, Math.ceil(originIndex));
+            const frac = originIndex - indexBefore;
+            resampledData[i] = inputChannelData[indexBefore] * (1 - frac) + inputChannelData[indexAfter] * frac;
+          }
+        }
+
+        // Conversión a PCM 16-bit (Int16Array) little-endian
+        const pcmBuffer = new ArrayBuffer(resampledData.length * 2);
+        const pcmView = new DataView(pcmBuffer);
+        for (let i = 0; i < resampledData.length; i++) {
+          const s = Math.max(-1, Math.min(1, resampledData[i]));
+          const val = s < 0 ? s * 0x8000 : s * 0x7FFF;
+          pcmView.setInt16(i * 2, val, true);
+        }
+
+        // Enviar audio PCM binario al WebSocket
+        ws.send(pcmBuffer);
+      };
+
+      mediaSource.connect(scriptProcessor);
+      scriptProcessor.connect(inputAudioContext.destination);
+    }
+
+    function startVuMeter() {
+      const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+      function update() {
+        if (!analyserNode) return;
+        analyserNode.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          sum += dataArray[i];
+        }
+        const avg = sum / dataArray.length;
+        const pct = Math.min(100, Math.round((avg / 128) * 100));
+        vuBar.style.width = pct + '%';
+        vuAnimationId = requestAnimationFrame(update);
+      }
+      update();
+    }
+
+    // Inicializar Reproductor de Audio (24kHz PCM)
+    function initPlaybackAudio() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      playbackAudioContext = new AudioCtx({ sampleRate: 24000 });
+      nextStartTime = playbackAudioContext.currentTime;
+    }
+
+    // Reproducir chunk de audio binario devuelto por Gemini (PCM 24kHz 16-bit mono)
+    async function playAudioChunk(arrayBuffer) {
+      if (!playbackAudioContext) {
+        initPlaybackAudio();
+      }
+
+      if (playbackAudioContext.state === 'suspended') {
+        await playbackAudioContext.resume();
+      }
+
+      const pcm16 = new Int16Array(arrayBuffer);
+      const float32 = new Float32Array(pcm16.length);
+      for (let i = 0; i < pcm16.length; i++) {
+        float32[i] = pcm16[i] / 32768.0;
+      }
+
+      const audioBuffer = playbackAudioContext.createBuffer(1, float32.length, 24000);
+      audioBuffer.getChannelData(0).set(float32);
+
+      const source = playbackAudioContext.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(playbackAudioContext.destination);
+
+      activeAudioSources.push(source);
+      source.onended = () => {
+        const idx = activeAudioSources.indexOf(source);
+        if (idx !== -1) activeAudioSources.splice(idx, 1);
+      };
+
+      const currentTime = playbackAudioContext.currentTime;
+      const startTime = Math.max(currentTime, nextStartTime);
+      source.start(startTime);
+      nextStartTime = startTime + audioBuffer.duration;
+    }
+
+    // Conectar WebSocket
+    async function connect() {
+      try {
+        updateStatus('connecting', 'Conectando...');
+        btnConnect.disabled = true;
+        btnConnect.classList.add('opacity-50', 'cursor-not-allowed');
+
+        initPlaybackAudio();
+        await startAudioCapture();
+
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const host = window.location.host;
+        const wsUrl = `${protocol}//${host}/ws/audio`;
+
+        ws = new WebSocket(wsUrl);
+        ws.binaryType = 'arraybuffer';
+
+        ws.onopen = () => {
+          isConnected = true;
+          updateStatus('connected', 'En Vivo');
+          btnDisconnect.disabled = false;
+          btnDisconnect.className = 'px-5 py-2.5 rounded-xl font-medium text-sm flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-900/30 transition-all active:scale-95';
+          appendLog('info', 'Conexión WebSocket establecida con el servidor.');
+        };
+
+        ws.onmessage = async (event) => {
+          // Audio binario PCM devuelto por Gemini
+          if (event.data instanceof ArrayBuffer) {
+            await playAudioChunk(event.data);
+          } else if (typeof event.data === 'string') {
+            try {
+              const msg = JSON.parse(event.data);
+              if (msg.type === 'transcript') {
+                appendLog('transcript', msg.text);
+              } else if (msg.type === 'tool_call') {
+                appendLog('tool_call', msg.name, msg.args);
+              } else if (msg.type === 'tool_response') {
+                appendLog('tool_response', msg.name, msg.result);
+              } else if (msg.type === 'interrupted') {
+                stopActiveAudioPlayback();
+                appendLog('interrupted', 'Interrupción por voz del usuario (Barge-in activado).');
+              } else if (msg.type === 'session_ready') {
+                appendLog('info', `Sesión Gemini Live lista (Modelo: ${msg.model}, Voz: ${msg.voice})`);
+              } else if (msg.type === 'error') {
+                appendLog('error', msg.message);
+              }
+            } catch (e) {
+              console.warn('Mensaje de texto no JSON:', event.data);
+            }
+          }
+        };
+
+        ws.onerror = (err) => {
+          console.error('WebSocket Error:', err);
+          appendLog('error', 'Error en la conexión WebSocket.');
+        };
+
+        ws.onclose = () => {
+          disconnect();
+        };
+
+      } catch (err) {
+        console.error('Error al iniciar conexión:', err);
+        appendLog('error', `Fallo al iniciar el micrófono o la conexión: ${err.message}`);
+        disconnect();
+      }
+    }
+
+    // Desconectar y limpiar recursos
+    function disconnect() {
+      isConnected = false;
+      stopActiveAudioPlayback();
+
+      if (vuAnimationId) {
+        cancelAnimationFrame(vuAnimationId);
+        vuAnimationId = null;
+      }
+
+      if (scriptProcessor) {
+        try { scriptProcessor.disconnect(); } catch(e){}
+        scriptProcessor = null;
+      }
+      if (analyserNode) {
+        try { analyserNode.disconnect(); } catch(e){}
+        analyserNode = null;
+      }
+      if (audioStream) {
+        audioStream.getTracks().forEach(t => t.stop());
+        audioStream = null;
+      }
+      if (inputAudioContext) {
+        try { inputAudioContext.close(); } catch(e){}
+        inputAudioContext = null;
+      }
+      if (playbackAudioContext) {
+        try { playbackAudioContext.close(); } catch(e){}
+        playbackAudioContext = null;
+      }
+      if (ws) {
+        try { ws.close(); } catch(e){}
+        ws = null;
+      }
+
+      btnConnect.disabled = false;
+      btnConnect.classList.remove('opacity-50', 'cursor-not-allowed');
+      btnDisconnect.disabled = true;
+      btnDisconnect.className = 'px-5 py-2.5 rounded-xl font-medium text-sm flex items-center gap-2 bg-slate-800 text-slate-500 border border-slate-700 transition-all cursor-not-allowed';
+
+      updateStatus('disconnected', 'Desconectado');
+    }
+
+    btnConnect.addEventListener('click', connect);
+    btnDisconnect.addEventListener('click', disconnect);
+    btnClearLogs.addEventListener('click', () => {
+      logContainer.innerHTML = '<div class="text-slate-500 text-xs text-center py-8 font-mono">Registro limpio.</div>';
+    });
+  </script>
+</body>
+</html>

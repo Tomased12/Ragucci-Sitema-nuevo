@@ -7,6 +7,7 @@ export const STANDARD_PRODUCTS = [
   "PANTALÓN MEDIDA",
   "SOBRETODO MEDIDA",
   "SMOKING MEDIDA",
+  "SMOKING CON CHALECO MEDIDA",
   "CHALECO MEDIDA",
   "CAMISA MEDIDA",
   "ARREGLO"
@@ -19,6 +20,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   pantalon: 102000,
   sobretodo: 450000,
   smoking: 410000,
+  smoking_chaleco: 440000,
   chaleco: 80000,
   diego: 85000,
   guillermo: 60000,
@@ -26,7 +28,9 @@ export const DEFAULT_CONFIG: AppConfig = {
     percha: 3500,
     funda: 4070,
     bolsa: 2800,
-    bolsaplastica: 0
+    bolsaplastica: 0,
+    bolsa_ecom_chica: 161,
+    bolsa_ecom_grande: 500
   },
   rtwPrecios: {
     "CAMISA RAGU": 44000,
@@ -79,6 +83,28 @@ export const DEFAULT_CONFIG: AppConfig = {
       "CAMISERIA - COSTADOS TOMAR": 35000
     },
     "ARTURO": {
+      "SACO - MANGAS ACORTAR": 25000,
+      "SACO - COSTADOS TOMAR": 40000,
+      "SACO - HOMBROS TOMAR": 70000,
+      "SACO - CUELLO ACHICAR": 45000,
+      "SACO - CROCHET": 40000,
+      "SACO - PLASTRON REFUERZO": 40000,
+      "SACO - HOMBRERA": 30000,
+      "SACO - LARGO ACORTAR": 35000,
+      "SACO - AFINAR MANGAS": 25000,
+      "PANTALON - LARGO ACORTAR": 20000,
+      "PANTALON - LARGO ACORTAR C/BC": 25000,
+      "PANTALON - CINTURA TOMAR": 20000,
+      "PANTALON - BASEN TOMAR": 20000,
+      "PANTALON - PUNTA TOMAR": 20000,
+      "PANTALON - PIERNAS AFINAR": 30000,
+      "PANTALON - FALSO HACER": 20000,
+      "CAMISERIA - MANGAS ACORTAR": 30000,
+      "CAMISERIA - MANGAS AFINAR": 30000,
+      "CAMISERIA - LARGO ACORTAR": 30000,
+      "CAMISERIA - COSTADOS TOMAR": 35000
+    },
+    "RAUL": {
       "SACO - MANGAS ACORTAR": 25000,
       "SACO - COSTADOS TOMAR": 40000,
       "SACO - HOMBROS TOMAR": 70000,

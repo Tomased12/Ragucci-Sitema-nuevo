@@ -22,12 +22,15 @@ export const formatDate = (dateStr: string): string => {
   return dateStr;
 };
 
-export const getTodayString = (): string => {
-  const d = new Date();
+export const formatLocalDate = (d: Date = new Date()): string => {
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+};
+
+export const getTodayString = (): string => {
+  return formatLocalDate(new Date());
 };
 
 export const checkBirthdayToday = (bdayStr?: string): boolean => {
@@ -36,3 +39,35 @@ export const checkBirthdayToday = (bdayStr?: string): boolean => {
   const todayFormatted = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
   return bdayStr.trim() === todayFormatted;
 };
+
+export const isCardPaymentMethod = (method?: string): boolean => {
+  if (!method) return false;
+  const m = method.toLowerCase();
+  return m.includes('tarjeta') || m.includes('crédito') || m.includes('credito') || m.includes('débito') || m.includes('debito');
+};
+
+export const hasOrderAnyCardPayment = (order: any): boolean => {
+  if (!order) return false;
+  if (isCardPaymentMethod(order.method)) return true;
+  if (order.paymentHistory && order.paymentHistory.some((p: any) => isCardPaymentMethod(p.method))) return true;
+  return false;
+};
+
+export const isOrderCardPendingAccreditation = (order: any): boolean => {
+  if (!order) return false;
+  if (!hasOrderAnyCardPayment(order)) return false;
+
+  if (order.paymentHistory && order.paymentHistory.length > 0) {
+    const cardPayments = order.paymentHistory.filter((p: any) => isCardPaymentMethod(p.method));
+    if (cardPayments.length > 0) {
+      return cardPayments.some((p: any) => p.acreditado !== true);
+    }
+  }
+
+  if (isCardPaymentMethod(order.method) && (order.sena > 0 || !order.paymentHistory || order.paymentHistory.length === 0)) {
+    return order.acreditado !== true;
+  }
+
+  return false;
+};
+

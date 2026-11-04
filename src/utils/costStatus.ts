@@ -8,10 +8,10 @@ export interface CostStatusItem {
   value?: number;
 }
 
-export function getProductCostStatuses(p: ProductItem): CostStatusItem[] {
-  const upper = p.description.toUpperCase();
+export function getProductCostStatuses(p: ProductItem, orderOrigin?: string): CostStatusItem[] {
+  const upper = (p.description || '').toUpperCase();
   const isArreglo = upper.includes('ARREGLO');
-  const isRTW = upper.includes('RTW') || upper.includes('TERMINADO');
+  const isRTW = upper.includes('RTW') || upper.includes('TERMINADO') || (orderOrigin && (orderOrigin.includes('Tienda Nube') || orderOrigin.includes('RTW')));
   const isMedida = !isArreglo && !isRTW;
   const isForreriaApplicable = isMedida && /SACO|AMBO|SOBRETODO|SMOKING|TRAJE/.test(upper);
 
@@ -58,7 +58,7 @@ export function getOrderPendingCosts(order: Order): CostStatusItem[] {
 
   const allStatuses: CostStatusItem[] = [];
   order.products.forEach(p => {
-    const statuses = getProductCostStatuses(p);
+    const statuses = getProductCostStatuses(p, order.origin);
     statuses.forEach(s => {
       if (s.status === 'pending') {
         allStatuses.push(s);

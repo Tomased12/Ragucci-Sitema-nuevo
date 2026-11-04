@@ -17,6 +17,7 @@ import { CrmDashboard } from './components/crm/CrmDashboard';
 import { ConfigForm } from './components/config/ConfigForm';
 import { BackupView } from './components/backup/BackupView';
 import { TelasDashboard } from './components/fabrics/TelasDashboard';
+import { TareasDashboard } from './components/tasks/TareasDashboard';
 
 export const AppContent: React.FC = () => {
   const { activeTab, currentUser, isAuthenticated } = useApp();
@@ -34,6 +35,7 @@ export const AppContent: React.FC = () => {
       <main className="transition-all duration-300">
         {activeTab === 'carga' && <OrderForm />}
         {activeTab === 'registro' && <OrderTable />}
+        {activeTab === 'tareas' && <TareasDashboard />}
         {activeTab === 'talleres' && <WorkshopPayments />}
         {activeTab === 'telas' && <TelasDashboard />}
         {/* activeTab === 'balance' && <BalanceDashboard /> */}
@@ -55,8 +57,12 @@ export const AppContent: React.FC = () => {
       <MobileQuickFab
         onOpenQuickExpense={() => setIsQuickExpenseOpen(true)}
       />
+
+
     </div>
   );
 };
 
 export default AppContent;
+
+

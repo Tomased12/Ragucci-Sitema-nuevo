@@ -96,6 +96,8 @@ export interface RTWItem {
   size?: string;
   color?: string;
   bajadaTiendaNube?: boolean;
+  channel?: 'tienda_nube' | 'local';
+  modista?: string;
 }
 
 export type AviosKey = 'percha' | 'funda' | 'bolsa' | 'bolsaplastica' | 'bolsa_ecom_chica' | 'bolsa_ecom_grande';

@@ -383,6 +383,8 @@ export const OrderTable: React.FC = () => {
 
     if (!hasMedida && !hasArreglo) {
       // Pure RTW order
+      const anyTaller = rtwItems.find(r => (r.status || '').includes('Taller'));
+      if (anyTaller) return { ...order, status: anyTaller.status || '🟡 En Taller' };
       const anyDespachado = rtwItems.some(r => (r.status || '').includes('Despachado')) || products.some(p => (p.status || '').includes('Despachado'));
       return { ...order, status: anyDespachado ? '📦 Despachado' : '🔴 Pendiente' };
     }
@@ -395,7 +397,7 @@ export const OrderTable: React.FC = () => {
       }
 
       const anyRealizado = products.some(p => (p.status || '').includes('Realizado') || (p.status || '').includes('Prueba'));
-      const anyInTaller = products.find(p => (p.status || '').includes('Taller'));
+      const anyInTaller = products.find(p => (p.status || '').includes('Taller')) || rtwItems.find(r => (r.status || '').includes('Taller'));
       const anyEnLocal = products.some(p => (p.status || '').includes('Local') || (p.status || '').includes('Pendiente'));
 
       if (anyRealizado) return { ...order, status: '🔵 Arreglo Realizado' };
@@ -406,7 +408,7 @@ export const OrderTable: React.FC = () => {
 
     // Has Medida garments (and possibly Arreglos and/or RTW)
     const anyPrueba = products.some(p => (p.status || '') === '🔵 Prueba' || (p.status || '').includes('Realizado'));
-    const anyInTaller = products.find(p => (p.status || '').includes('Taller'));
+    const anyInTaller = products.find(p => (p.status || '').includes('Taller')) || rtwItems.find(r => (r.status || '').includes('Taller'));
     const anyTelaLocal = products.some(p => (p.status || '').includes('Tela en Local') || (p.status || '').includes('En el Local'));
     const anyTelaPedida = products.some(p => (p.status || '').includes('Tela Pedida'));
     const anyDespachado = rtwItems.some(r => (r.status || '').includes('Despachado'));
@@ -491,11 +493,25 @@ export const OrderTable: React.FC = () => {
 
   const handleRTWItemStatusChange = async (order: Order, rtwIndex: number, newStatus: string) => {
     try {
+      let modistaToSet: string | undefined = undefined;
+      if (newStatus.includes('Raúl') || newStatus.includes('Raul')) modistaToSet = 'RAUL';
+      else if (newStatus.includes('María') || newStatus.includes('Maria')) modistaToSet = 'MARIA';
+      else if (newStatus.includes('Jesús') || newStatus.includes('Jesus')) modistaToSet = 'JESUS';
+      else if (newStatus.includes('Arturo')) modistaToSet = 'ARTURO';
+      else if (newStatus.includes('Otro')) modistaToSet = 'OTRO';
+
       const updatedRtwItems = (order.rtwItems || []).map((r, idx) => {
         if (idx === rtwIndex) {
+          const nextChannel = newStatus.includes('Taller')
+            ? 'local'
+            : newStatus.includes('Despachado')
+            ? 'tienda_nube'
+            : r.channel;
           return {
             ...r,
-            status: newStatus
+            status: newStatus,
+            modista: modistaToSet !== undefined ? modistaToSet : r.modista,
+            channel: nextChannel
           };
         }
         return { ...r, status: r.status || '🔴 Pendiente' };
@@ -1040,8 +1056,19 @@ export const OrderTable: React.FC = () => {
                       if (s.includes('Despachado')) return { label: 'DESPACHADO', bg: 'bg-sky-50', text: 'text-sky-800', dot: 'bg-sky-500' };
                       if (s.includes('Tela Pedida') || s.includes('Pedida')) return { label: 'TELA PEDIDA', bg: 'bg-purple-50', text: 'text-purple-800', dot: 'bg-purple-500' };
                       if (s.includes('Tela en Local')) return { label: 'TELA LOCAL', bg: 'bg-orange-50', text: 'text-orange-800', dot: 'bg-orange-400' };
-                      if (s.includes('En el Local')) return { label: 'EN EL LOCAL', bg: 'bg-orange-50', text: 'text-orange-800', dot: 'bg-orange-400' };
-                      if (s.includes('Taller')) return { label: 'EN TALLER', bg: 'bg-yellow-50', text: 'text-yellow-800', dot: 'bg-yellow-400' };
+                      if (s.includes('Taller')) {
+                        let mLabel = 'EN TALLER';
+                        const m = (s.includes('(') ? s.split('(')[1].replace(')', '').trim() : '') || modista;
+                        if (m) {
+                          const upperM = m.toUpperCase();
+                          if (upperM.includes('MARIA') || upperM.includes('MARÍA')) mLabel = 'TALLER MARÍA';
+                          else if (upperM.includes('JESUS') || upperM.includes('JESÚS')) mLabel = 'TALLER JESÚS';
+                          else if (upperM.includes('ARTURO')) mLabel = 'TALLER ARTURO';
+                          else if (upperM.includes('RAUL') || upperM.includes('RAÚL')) mLabel = 'TALLER RAÚL';
+                          else mLabel = `TALLER (${m.toUpperCase()})`;
+                        }
+                        return { label: mLabel, bg: 'bg-yellow-50', text: 'text-yellow-800', dot: 'bg-yellow-400' };
+                      }
                       if (s.includes('Realizado')) return { label: 'ARREGLO REALIZADO', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' };
                       if (s.includes('Prueba')) return { label: 'PRUEBA', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' };
                       if (s.includes('Entregado')) return { label: 'ENTREGADO', bg: 'bg-emerald-50', text: 'text-emerald-800', dot: 'bg-emerald-500' };
@@ -1383,9 +1410,35 @@ export const OrderTable: React.FC = () => {
                                             onChange={(e) => handleRTWItemStatusChange(order, rIdx, e.target.value)}
                                             className="absolute inset-0 opacity-0 cursor-pointer w-full"
                                           >
-                                            <option value="🔴 Pendiente">🔴 Pendiente</option>
-                                            <option value="📦 Despachado">📦 Despachado</option>
-                                            <option value="🟢 Entregado">🟢 Entregado</option>
+                                            {(rtw.channel === 'local' || (!rtw.channel && !rStatus.includes('Despachado'))) ? (
+                                              <>
+                                                <option value="🔴 Pendiente">🔴 Pendiente</option>
+                                                <optgroup label="🟡 En Taller (Ajustes)">
+                                                  <option value="🟡 En Taller (Raúl)">🟡 Taller (Raúl)</option>
+                                                  <option value="🟡 En Taller (María)">🟡 Taller (María)</option>
+                                                  <option value="🟡 En Taller (Jesús)">🟡 Taller (Jesús)</option>
+                                                  <option value="🟡 En Taller (Arturo)">🟡 Taller (Arturo)</option>
+                                                  <option value="🟡 En Taller (Otro)">🟡 Taller (Otro)</option>
+                                                </optgroup>
+                                                <option value="🟢 Entregado">🟢 Entregado</option>
+                                                <optgroup label="Despacho">
+                                                  <option value="📦 Despachado">📦 Despachado</option>
+                                                </optgroup>
+                                              </>
+                                            ) : (
+                                              <>
+                                                <option value="🔴 Pendiente">🔴 Pendiente</option>
+                                                <option value="📦 Despachado">📦 Despachado</option>
+                                                <option value="🟢 Entregado">🟢 Entregado</option>
+                                                <optgroup label="🟡 En Taller (Ajustes)">
+                                                  <option value="🟡 En Taller (Raúl)">🟡 Taller (Raúl)</option>
+                                                  <option value="🟡 En Taller (María)">🟡 Taller (María)</option>
+                                                  <option value="🟡 En Taller (Jesús)">🟡 Taller (Jesús)</option>
+                                                  <option value="🟡 En Taller (Arturo)">🟡 Taller (Arturo)</option>
+                                                  <option value="🟡 En Taller (Otro)">🟡 Taller (Otro)</option>
+                                                </optgroup>
+                                              </>
+                                            )}
                                           </select>
                                         </div>
                                       </div>
@@ -1466,9 +1519,35 @@ export const OrderTable: React.FC = () => {
                                     onChange={(e) => handleRTWItemStatusChange(order, 0, e.target.value)}
                                     className="absolute inset-0 opacity-0 cursor-pointer w-full"
                                   >
-                                    <option value="🔴 Pendiente">🔴 Pendiente</option>
-                                    <option value="📦 Despachado">📦 Despachado</option>
-                                    <option value="🟢 Entregado">🟢 Entregado</option>
+                                    {(singleRtw.channel === 'local' || (!singleRtw.channel && !rStatus.includes('Despachado'))) ? (
+                                      <>
+                                        <option value="🔴 Pendiente">🔴 Pendiente</option>
+                                        <optgroup label="🟡 En Taller (Ajustes)">
+                                          <option value="🟡 En Taller (Raúl)">🟡 Taller (Raúl)</option>
+                                          <option value="🟡 En Taller (María)">🟡 Taller (María)</option>
+                                          <option value="🟡 En Taller (Jesús)">🟡 Taller (Jesús)</option>
+                                          <option value="🟡 En Taller (Arturo)">🟡 Taller (Arturo)</option>
+                                          <option value="🟡 En Taller (Otro)">🟡 Taller (Otro)</option>
+                                        </optgroup>
+                                        <option value="🟢 Entregado">🟢 Entregado</option>
+                                        <optgroup label="Despacho">
+                                          <option value="📦 Despachado">📦 Despachado</option>
+                                        </optgroup>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <option value="🔴 Pendiente">🔴 Pendiente</option>
+                                        <option value="📦 Despachado">📦 Despachado</option>
+                                        <option value="🟢 Entregado">🟢 Entregado</option>
+                                        <optgroup label="🟡 En Taller (Ajustes)">
+                                          <option value="🟡 En Taller (Raúl)">🟡 Taller (Raúl)</option>
+                                          <option value="🟡 En Taller (María)">🟡 Taller (María)</option>
+                                          <option value="🟡 En Taller (Jesús)">🟡 Taller (Jesús)</option>
+                                          <option value="🟡 En Taller (Arturo)">🟡 Taller (Arturo)</option>
+                                          <option value="🟡 En Taller (Otro)">🟡 Taller (Otro)</option>
+                                        </optgroup>
+                                      </>
+                                    )}
                                   </select>
                                 </div>
                               );
@@ -1487,6 +1566,13 @@ export const OrderTable: React.FC = () => {
                                 >
                                   <option value="🔴 Pendiente">🔴 Pendiente</option>
                                   <option value="📦 Despachado">📦 Despachado</option>
+                                  <optgroup label="🟡 En Taller (Ajustes)">
+                                    <option value="🟡 En Taller (Raúl)">🟡 Taller (Raúl)</option>
+                                    <option value="🟡 En Taller (María)">🟡 Taller (María)</option>
+                                    <option value="🟡 En Taller (Jesús)">🟡 Taller (Jesús)</option>
+                                    <option value="🟡 En Taller (Arturo)">🟡 Taller (Arturo)</option>
+                                    <option value="🟡 En Taller (Otro)">🟡 Taller (Otro)</option>
+                                  </optgroup>
                                   <option value="🟢 Entregado">🟢 Entregado</option>
                                 </select>
                               </div>

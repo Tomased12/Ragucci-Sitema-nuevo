@@ -20,6 +20,12 @@ const STATUS_STAGES_RTW = [
   { key: '🟢 Entregado',     short: 'Listo',       bg: 'bg-emerald-500'},
 ];
 
+const STATUS_STAGES_RTW_LOCAL = [
+  { key: '🔴 Pendiente',     short: 'Pend.',       bg: 'bg-red-500'    },
+  { key: '🟡 En Taller',     short: 'Taller',      bg: 'bg-yellow-400' },
+  { key: '🟢 Entregado',     short: 'Listo',       bg: 'bg-emerald-500'},
+];
+
 const STATUS_STAGES_ARREGLO = [
   { key: '🟠 En el Local',       short: 'En Local',   bg: 'bg-orange-400' },
   { key: '🟡 En Taller',         short: 'Taller',     bg: 'bg-yellow-400' },
@@ -500,12 +506,47 @@ export const OrderSidePanel: React.FC<Props> = ({
                   <div className="space-y-2">
                     {order.rtwItems.map((rtw, i) => {
                       const rStatus = rtw.status || '🔴 Pendiente';
-                      const rActiveIdx = STATUS_STAGES_RTW.findIndex(s => s.key === rStatus);
+                      const isLocal = rtw.channel === 'local' || (!rtw.channel && !rStatus.includes('Despachado'));
+                      const stages = isLocal ? STATUS_STAGES_RTW_LOCAL : STATUS_STAGES_RTW;
+                      
+                      let rActiveIdx = -1;
+                      if (isLocal) {
+                        if (rStatus.includes('Entregado')) rActiveIdx = 2;
+                        else if (rStatus.includes('Taller')) rActiveIdx = 1;
+                        else rActiveIdx = 0;
+                      } else {
+                        rActiveIdx = stages.findIndex(s => s.key === rStatus);
+                        if (rActiveIdx === -1 && rStatus.includes('Taller')) rActiveIdx = 0;
+                      }
+
                       return (
                         <div key={i} className="bg-gray-50 border border-gray-200 rounded-lg p-2.5 space-y-2 shadow-2xs">
                           <div className="flex justify-between items-start">
                             <div>
-                              <p className="font-black text-ragucci-primary text-[11px]">{rtw.desc} <span className="text-gray-400">×{rtw.qty}</span></p>
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-black text-ragucci-primary text-[11px]">{rtw.desc} <span className="text-gray-400">×{rtw.qty}</span></p>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const nextChannel: 'tienda_nube' | 'local' = isLocal ? 'tienda_nube' : 'local';
+                                    const nextStatus = nextChannel === 'tienda_nube' && rStatus.includes('Taller')
+                                      ? '🔴 Pendiente'
+                                      : nextChannel === 'local' && rStatus.includes('Despachado')
+                                      ? '🔴 Pendiente'
+                                      : rStatus;
+                                    const updatedRtw = (order.rtwItems || []).map((r, idx) => idx === i ? { ...r, channel: nextChannel, status: nextStatus } : r);
+                                    await saveOrderData({ ...order, rtwItems: updatedRtw }, order.firestoreId);
+                                  }}
+                                  className={`px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase border transition-all cursor-pointer ${
+                                    isLocal
+                                      ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200'
+                                      : 'bg-sky-100 text-sky-900 border-sky-300 hover:bg-sky-200'
+                                  }`}
+                                  title="Clic para alternar entre Comprado en Local y Tienda Nube"
+                                >
+                                  {isLocal ? '🏬 Local' : '☁️ Tienda Nube'}
+                                </button>
+                              </div>
                               {(rtw.size || rtw.color) && (
                                 <div className="flex flex-wrap items-center gap-1 mt-0.5">
                                   {rtw.size && (
@@ -535,15 +576,21 @@ export const OrderSidePanel: React.FC<Props> = ({
                               <span className="text-[9px] font-black text-ragucci-primary">{rStatus}</span>
                             </div>
                             <div className="flex items-center gap-0.5">
-                              {STATUS_STAGES_RTW.map((stage, sIdx) => (
+                              {stages.map((stage, sIdx) => (
                                 <button
                                   key={stage.key}
                                   type="button"
                                   onClick={() => {
+                                    let targetKey = stage.key;
+                                    if (stage.key === '🟡 En Taller') {
+                                      targetKey = rtw.modista 
+                                        ? `🟡 En Taller (${rtw.modista.charAt(0).toUpperCase() + rtw.modista.slice(1).toLowerCase()})`
+                                        : '🟡 En Taller (Raúl)';
+                                    }
                                     if (onRTWItemStatusChange) {
-                                      onRTWItemStatusChange(order, i, stage.key);
+                                      onRTWItemStatusChange(order, i, targetKey);
                                     } else {
-                                      onStatusChange(order, stage.key);
+                                      onStatusChange(order, targetKey);
                                     }
                                   }}
                                   className={`flex-1 py-0.5 text-[8px] font-black uppercase rounded transition-all cursor-pointer text-center border ${
@@ -557,6 +604,37 @@ export const OrderSidePanel: React.FC<Props> = ({
                                 </button>
                               ))}
                             </div>
+
+                            {/* Selector rápido de modista si el RTW está en taller */}
+                            {isLocal && (
+                              <div className="flex flex-wrap items-center gap-1 mt-1 pt-1 border-t border-dashed border-gray-200">
+                                <span className="text-[8.5px] font-black uppercase text-gray-400">Taller:</span>
+                                {['Raúl', 'María', 'Jesús', 'Arturo', 'Otro'].map((wName) => {
+                                  const isWActive = rStatus.includes(wName);
+                                  return (
+                                    <button
+                                      key={wName}
+                                      type="button"
+                                      onClick={() => {
+                                        const st = `🟡 En Taller (${wName})`;
+                                        if (onRTWItemStatusChange) {
+                                          onRTWItemStatusChange(order, i, st);
+                                        } else {
+                                          onStatusChange(order, st);
+                                        }
+                                      }}
+                                      className={`px-1.5 py-0.2 text-[8px] font-black rounded border transition-all cursor-pointer ${
+                                        isWActive
+                                          ? 'bg-yellow-400 text-yellow-950 border-yellow-500 shadow-2xs font-extrabold'
+                                          : 'bg-white text-gray-600 border-gray-200 hover:bg-yellow-50'
+                                      }`}
+                                    >
+                                      {wName}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         </div>
                       );

@@ -3,7 +3,7 @@ import { Order, PaymentRecord } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
 import { MoneyInput } from '../common/MoneyInput';
-import { getTodayString, formatDate, formatMoney } from '../../utils/formatters';
+import { getTodayString, formatDate, formatMoney, isCardPaymentMethod } from '../../utils/formatters';
 import { Trash2, Plus, Loader2 } from 'lucide-react';
 
 interface PaymentModalProps {
@@ -26,7 +26,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ order, isOpen, onClo
   // Real-time fallback for legacy payment history
   const displayHistory: PaymentRecord[] = (order.paymentHistory && order.paymentHistory.length > 0)
     ? order.paymentHistory
-    : (order.sena > 0 ? [{ date: order.date, amount: order.sena, method: order.method || 'Efectivo' }] : []);
+    : (order.sena > 0 ? [{ 
+        date: order.date, 
+        amount: order.sena, 
+        method: order.method || 'Efectivo', 
+        acreditado: isCardPaymentMethod(order.method) ? (order.acreditado ?? false) : true 
+      }] : []);
 
   const handleAddPayment = async () => {
     if (paymentAmount <= 0) {
@@ -38,21 +43,28 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ order, isOpen, onClo
 
     setIsAdding(true);
 
+    const isCard = isCardPaymentMethod(paymentMethod);
     const currentHistory: PaymentRecord[] = [...displayHistory];
     currentHistory.push({
       date: paymentDate,
       amount: paymentAmount,
-      method: paymentMethod
+      method: paymentMethod,
+      acreditado: !isCard
     });
 
     const nuevaSena = currentHistory.reduce((acc, curr) => acc + curr.amount, 0);
     const nuevoSaldo = Math.max(0, order.sale - nuevaSena);
+
+    const allCardsAccredited = currentHistory
+      .filter(p => isCardPaymentMethod(p.method))
+      .every(p => p.acreditado === true);
 
     const updatedOrder: Order = {
       ...order,
       paymentHistory: currentHistory,
       sena: nuevaSena,
       saldo: nuevoSaldo,
+      acreditado: allCardsAccredited,
       status: nuevoSaldo === 0 ? '🟢 Entregado' : order.status
     };
 
@@ -63,8 +75,36 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ order, isOpen, onClo
       onClose();
     } catch (e) {
       console.error(e);
-      alert("Error al acreditar el pago en la nube.");
+      alert("Error al registrar el pago en la nube.");
       setIsAdding(false);
+    }
+  };
+
+  const handleTogglePaymentAccreditation = async (index: number) => {
+    if (isAdding || deletingIndex !== null) return;
+    const currentHistory = [...displayHistory];
+    const target = currentHistory[index];
+    const newStatus = target.acreditado !== true;
+    currentHistory[index] = {
+      ...target,
+      acreditado: newStatus
+    };
+
+    const allCardsAccredited = currentHistory
+      .filter(p => isCardPaymentMethod(p.method))
+      .every(p => p.acreditado === true);
+
+    const updatedOrder: Order = {
+      ...order,
+      paymentHistory: currentHistory,
+      acreditado: allCardsAccredited
+    };
+
+    try {
+      await saveOrderData(updatedOrder, order.firestoreId);
+    } catch (e) {
+      console.error(e);
+      alert("Error al actualizar la acreditación.");
     }
   };
 
@@ -110,11 +150,32 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ order, isOpen, onClo
                 key={i}
                 className="flex justify-between items-center bg-gray-50 hover:bg-gray-100 p-2.5 rounded text-xs transition-colors"
               >
-                <div>
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-bold text-gray-800">🗓️ {formatDate(p.date)}</span>
-                  <span className="mx-1.5 text-gray-400">|</span>
+                  <span className="text-gray-400">|</span>
                   <strong className="text-emerald-700 font-extrabold">${formatMoney(p.amount)}</strong>
-                  <span className="ml-1 text-[11px] text-gray-500 italic">({p.method})</span>
+                  <span className="text-[11px] text-gray-500 italic">({p.method})</span>
+                  {isCardPaymentMethod(p.method) && (
+                    p.acreditado === true ? (
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePaymentAccreditation(i)}
+                        className="text-[10px] font-black bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded cursor-pointer transition-colors shadow-2xs"
+                        title="Pago acreditado en cuenta. Clic para marcar como Falta Acreditar."
+                      >
+                        ✓ Acreditado
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePaymentAccreditation(i)}
+                        className="text-[10px] font-black bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 px-2 py-0.5 rounded cursor-pointer transition-colors shadow-2xs animate-pulse"
+                        title="Falta acreditar en cuenta bancaria. Clic para marcar como Acreditado."
+                      >
+                        💳 Falta acreditar
+                      </button>
+                    )
+                  )}
                 </div>
                 <button
                   type="button"
@@ -167,7 +228,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ order, isOpen, onClo
           >
             <option value="Transferencia">Transferencia</option>
             <option value="Efectivo">Efectivo</option>
-            <option value="Tarjeta">Tarjeta de Crédito</option>
+            <option value="Tarjeta de Crédito">Tarjeta de Crédito</option>
+            <option value="Tarjeta de Débito">Tarjeta de Débito</option>
+            {paymentMethod === 'Tarjeta' && <option value="Tarjeta">Tarjeta de Crédito</option>}
             <option value="Crypto/USD">USDT / Dólares</option>
           </select>
         </div>

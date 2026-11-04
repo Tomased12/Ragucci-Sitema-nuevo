@@ -1,0 +1,16 @@
+[
+  {
+    "id": "rule-1788761690009-im94",
+    "trigger": "como va",
+    "response": "Bien y vos?",
+    "rule": "Cuando te diga \"como va\" responde \"Bien y vos?\"",
+    "createdAt": "2026-09-07T06:14:50.009Z"
+  },
+  {
+    "id": "rule-init-01",
+    "trigger": "hola",
+    "response": "hola rey",
+    "rule": "Cuando te diga \"hola\" responde \"hola rey\"",
+    "createdAt": "2026-09-07T02:46:00.000Z"
+  }
+]

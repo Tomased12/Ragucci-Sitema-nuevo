@@ -40,13 +40,23 @@ interface ExplanationModalData {
 }
 
 export const BalanceDashboard: React.FC = () => {
-  const { orders, config, cashMovements, dolarBlueVenta, saveConfigData, setEditingOrderId, setActiveTab, financialCommitments } = useApp();
-
-  const [filterMonth, setFilterMonth] = useState('all');
-  const [filterYear, setFilterYear] = useState(new Date().getFullYear().toString());
+  const { 
+    orders, 
+    config, 
+    cashMovements, 
+    dolarBlueVenta, 
+    saveConfigData, 
+    setEditingOrderId, 
+    setActiveTab, 
+    financialCommitments,
+    balanceFilterMonth: filterMonth,
+    setBalanceFilterMonth: setFilterMonth,
+    balanceFilterYear: filterYear,
+    setBalanceFilterYear: setFilterYear
+  } = useApp();
   const [activeExplanation, setActiveExplanation] = useState<ExplanationModalData | null>(null);
   const [showGiftModal, setShowGiftModal] = useState(false);
-  const [balanceSubTab, setBalanceSubTab] = useState<'liquidez' | 'compromisos' | 'reportes'>('liquidez');
+  const [balanceSubTab, setBalanceSubTab] = useState<'liquidez' | 'compromisos' | 'reportes' | 'objetivos'>('objetivos');
   const [showGastosFijosConfig, setShowGastosFijosConfig] = useState(false);
 
   // Client Profitability Table State
@@ -63,6 +73,18 @@ export const BalanceDashboard: React.FC = () => {
   const [redes, setRedes] = useState(config.gasto_redes || 0);
   const [publicidad, setPublicidad] = useState(config.gasto_publicidad || 0);
 
+  // Retiros & Plan de Metas (Charly & Lu) State
+  const [sueldoCharly, setSueldoCharly] = useState(config.sueldo_charly || 5000000);
+  const [sueldoLu, setSueldoLu] = useState(config.sueldo_lu || 3500000);
+  const [ticketTrajeObj, setTicketTrajeObj] = useState(2900000);
+  const [costoTelaObj, setCostoTelaObj] = useState(450000);
+  const [costoSastreObj, setCostoSastreObj] = useState(360000);
+  const [costoArreglosObj, setCostoArreglosObj] = useState(75000);
+  const [costoForreriaObj, setCostoForreriaObj] = useState(50000);
+  const [costoAviosObj, setCostoAviosObj] = useState(10370);
+  const [costoEnviosObj, setCostoEnviosObj] = useState(15000);
+  const [comisionPctObj, setComisionPctObj] = useState(0.10);
+
   // Sync local inputs when cloud config finishes loading
   useEffect(() => {
     if (config) {
@@ -72,6 +94,8 @@ export const BalanceDashboard: React.FC = () => {
       if (config.gasto_servicios !== undefined) setServicios(config.gasto_servicios);
       if (config.gasto_redes !== undefined) setRedes(config.gasto_redes);
       if (config.gasto_publicidad !== undefined) setPublicidad(config.gasto_publicidad);
+      if (config.sueldo_charly !== undefined) setSueldoCharly(config.sueldo_charly);
+      if (config.sueldo_lu !== undefined) setSueldoLu(config.sueldo_lu);
     }
   }, [config]);
 
@@ -455,6 +479,20 @@ export const BalanceDashboard: React.FC = () => {
     }
   };
 
+  const handleSaveMetasRetiros = async () => {
+    const updatedConfig = {
+      ...config,
+      sueldo_charly: sueldoCharly,
+      sueldo_lu: sueldoLu
+    };
+    try {
+      await saveConfigData(updatedConfig);
+      alert("✅ Metas de retiro mensual (Charly & Lu) guardadas exitosamente en la nube.");
+    } catch (e) {
+      alert("Error al guardar las metas de retiro.");
+    }
+  };
+
   const labels: Record<string, string> = {
     telas: 'Telas',
     forreria: 'Forrería',
@@ -589,12 +627,12 @@ export const BalanceDashboard: React.FC = () => {
   const showTalleresExplanation = () => {
     setActiveExplanation({
       title: '✂️ Talleres & Mano de Obra (M.O)',
-      formula: 'Santiago Sastre + Camiseros (Diego/Guillermo) + Modistas (María/Jesús/Arturo)',
+      formula: 'Santiago Sastre + Camiseros (Diego/Guillermo) + Modistas (María/Jesús/Arturo/Raúl)',
       explanation: 'Es el total que debes liquidar únicamente al personal de talleres por su trabajo artesanal de confección y arreglos en las órdenes de este período.',
       details: [
         { label: 'Santiago (Sastre):', value: `$${formatMoney(costsBreakdown.sastre)}` },
         { label: 'Camiseros (Diego / Guillermo):', value: `$${formatMoney(costsBreakdown.camisero)}` },
-        { label: 'Modistas (María / Jesús / Arturo):', value: `$${formatMoney(costsBreakdown.arreglos)}` },
+        { label: 'Modistas (María / Jesús / Arturo / Raúl):', value: `$${formatMoney(costsBreakdown.arreglos)}` },
         { label: 'Total Mano de Obra a Pagar:', value: `$${formatMoney(costoManoDeObraTalleres)}`, color: 'text-ragucci-primary font-extrabold' }
       ]
     });
@@ -884,6 +922,19 @@ export const BalanceDashboard: React.FC = () => {
         >
           <BarChart3 className="w-4 h-4" />
           <span>3. Desglose, Rentabilidad & Gráficos</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setBalanceSubTab('objetivos')}
+          className={`flex-1 py-2.5 px-4 text-xs font-black uppercase rounded-lg transition-all flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer ${
+            balanceSubTab === 'objetivos'
+              ? 'bg-ragucci-primary text-ragucci-gold shadow-md ring-2 ring-ragucci-gold'
+              : 'text-gray-600 hover:text-ragucci-primary hover:bg-white/60'
+          }`}
+        >
+          <Target className="w-4 h-4 text-amber-500" />
+          <span>🎯 4. Meta de Ventas & Retiros (Charly & Lu)</span>
         </button>
       </div>
 
@@ -1282,7 +1333,7 @@ export const BalanceDashboard: React.FC = () => {
               { label: '🧵 Telas & Insumos (A Medida)', val: costsBreakdown.telas + costsBreakdown.forreria, color: 'bg-amber-600' },
               { label: '✂️ Mano de Obra Sastre (Santiago)', val: costsBreakdown.sastre, color: 'bg-emerald-700' },
               { label: '👔 Mano de Obra Camiseros (Diego & Guillermo)', val: costsBreakdown.camisero, color: 'bg-sky-700' },
-              { label: '🪡 Modistas & Arreglos (María, Jesús, Arturo)', val: costsBreakdown.arreglos, color: 'bg-purple-700' },
+              { label: '🪡 Modistas & Arreglos (María, Jesús, Arturo, Raúl)', val: costsBreakdown.arreglos, color: 'bg-purple-700' },
               { label: '🏠 Gastos Fijos (Alquiler, Servicios, Redes)', val: Math.round(totalGastosFijosPeriodo), color: 'bg-rose-700' },
               { label: '🏷️ Productos Terminados / RTW (Inversión Stock)', val: costsBreakdown.pterminado, color: 'bg-slate-700' }
             ].map((cItem, i) => {
@@ -1544,6 +1595,519 @@ export const BalanceDashboard: React.FC = () => {
       </div>
       </div>
       )}
+
+      {/* SUB-TAB 4: META DE VENTAS & RETIROS MENSUALES (CHARLY & LU) */}
+      {balanceSubTab === 'objetivos' && (() => {
+        const costoDirectoTotalTraje = costoTelaObj + costoSastreObj + costoArreglosObj + costoForreriaObj + costoAviosObj + costoEnviosObj + (ticketTrajeObj * comisionPctObj);
+        const margenLimpioTraje = ticketTrajeObj - costoDirectoTotalTraje;
+        const pctMargenLimpio = ticketTrajeObj > 0 ? (margenLimpioTraje / ticketTrajeObj) * 100 : 0;
+        const pctCostoDirecto = ticketTrajeObj > 0 ? (costoDirectoTotalTraje / ticketTrajeObj) * 100 : 0;
+
+        const deudasMes = periodCommitmentsObligations > 0 ? periodCommitmentsObligations : 2500000;
+        const gastosFijosMes = gastosFijosMensualesBase;
+        const retirosTotal = sueldoCharly + sueldoLu;
+        const totalCompromisosYRetiros = gastosFijosMes + deudasMes + retirosTotal;
+
+        const trajesNecesariosExacto = margenLimpioTraje > 0 ? (totalCompromisosYRetiros / margenLimpioTraje) : 0;
+        const trajesMetaMes = Math.ceil(trajesNecesariosExacto);
+        const facturacionTotalMeta = trajesMetaMes * ticketTrajeObj;
+
+        const trajesEquivalentesActuales = ticketTrajeObj > 0 ? (totals.venta / ticketTrajeObj) : 0;
+        const pctAvanceMonto = facturacionTotalMeta > 0 ? Math.min(100, Math.round((totals.venta / facturacionTotalMeta) * 100)) : 0;
+        const dineroFaltante = Math.max(0, facturacionTotalMeta - totals.venta);
+        const trajesFaltantesEquivalentes = ticketTrajeObj > 0 ? (dineroFaltante / ticketTrajeObj) : 0;
+        const ticketPromedioReal = filteredOrders.length > 0 ? (totals.venta / filteredOrders.length) : 0;
+
+        const costoProduccionTotalMeta = trajesMetaMes * costoDirectoTotalTraje;
+        const fondoReservaResultante = facturacionTotalMeta - costoProduccionTotalMeta - gastosFijosMes - deudasMes - retirosTotal;
+
+        return (
+          <div className="space-y-6">
+            {/* BANNER PRINCIPAL: HOJA DE RUTA Y META CLARA */}
+            <div className="bg-gradient-to-r from-slate-950 via-ragucci-primary to-slate-900 text-white p-6 rounded-2xl border-2 border-ragucci-gold shadow-xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ragucci-gold/30 pb-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-3.5 bg-ragucci-gold text-ragucci-primary rounded-2xl font-black text-2xl shadow-md">
+                    🎯
+                  </div>
+                  <div>
+                    <h3 className="text-lg md:text-xl font-black uppercase text-ragucci-gold tracking-wide flex items-center gap-2">
+                      <span>Meta de Ventas & Retiros Mensuales (Charly & Lu)</span>
+                      <span className="text-[10px] bg-emerald-500 text-slate-950 font-black px-2.5 py-0.5 rounded-full uppercase">
+                        Plan Estratégico
+                      </span>
+                    </h3>
+                    <p className="text-xs text-gray-300 font-medium mt-0.5">
+                      Plan financiero exacto para cubrir 100% de costos de producción, gastos fijos, deudas y los retiros requeridos de Charly (${formatMoney(sueldoCharly)}) y Lu (${formatMoney(sueldoLu)}).
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-white/10 backdrop-blur-xs px-3.5 py-1.5 rounded-xl border border-ragucci-gold/30 text-right">
+                  <span className="text-[10px] font-bold text-ragucci-gold block uppercase">Dólar Blue Conversión</span>
+                  <span className="text-xs font-black text-white font-mono">${formatMoney(dolarBlueVenta)}</span>
+                </div>
+              </div>
+
+              {/* 4 Grandes Pilares Numéricos */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="bg-gradient-to-br from-amber-500/20 to-amber-700/30 p-4 rounded-xl border border-ragucci-gold/40 text-center">
+                  <span className="text-[10px] font-extrabold uppercase text-amber-200 tracking-wider block">
+                    🎯 Meta de Producción / Venta
+                  </span>
+                  <div className="text-3xl font-black text-ragucci-gold font-sans mt-1">
+                    {trajesMetaMes} trajes
+                  </div>
+                  <span className="text-xs font-bold text-amber-100 block mt-0.5">
+                    (= {(trajesMetaMes / 4).toFixed(1)} trajes por semana)
+                  </span>
+                  <span className="text-[10px] text-gray-300 block mt-1">
+                    Ticket Ref: ${formatMoney(ticketTrajeObj)}
+                  </span>
+                </div>
+
+                <div className="bg-white/10 p-4 rounded-xl border border-white/15 text-center">
+                  <span className="text-[10px] font-extrabold uppercase text-emerald-300 tracking-wider block">
+                    💵 Facturación Bruta Mensual
+                  </span>
+                  <div className="text-2xl md:text-3xl font-black text-emerald-400 font-sans mt-1">
+                    ${formatMoney(facturacionTotalMeta)}
+                  </div>
+                  <span className="text-xs font-bold text-emerald-200 block mt-0.5">
+                    {trajesMetaMes} trajes × ${formatMoney(ticketTrajeObj)}
+                  </span>
+                  <span className="text-[10px] text-gray-300 block mt-1">
+                    Ingreso total requerido
+                  </span>
+                </div>
+
+                <div className="bg-white/10 p-4 rounded-xl border border-white/15 text-center">
+                  <span className="text-[10px] font-extrabold uppercase text-sky-300 tracking-wider block">
+                    ✨ Margen Limpio por Traje
+                  </span>
+                  <div className="text-2xl md:text-3xl font-black text-sky-400 font-sans mt-1">
+                    ${formatMoney(margenLimpioTraje)}
+                  </div>
+                  <span className="text-xs font-bold text-sky-200 block mt-0.5">
+                    {pctMargenLimpio.toFixed(1)}% de Margen Neto
+                  </span>
+                  <span className="text-[10px] text-gray-300 block mt-1">
+                    Costo directo: ${formatMoney(costoDirectoTotalTraje)}
+                  </span>
+                </div>
+
+                <div className="bg-white/10 p-4 rounded-xl border border-white/15 text-center">
+                  <span className="text-[10px] font-extrabold uppercase text-purple-300 tracking-wider block">
+                    🛡️ Compromisos + Retiros Totales
+                  </span>
+                  <div className="text-2xl md:text-3xl font-black text-purple-300 font-sans mt-1">
+                    ${formatMoney(Math.round(totalCompromisosYRetiros))}
+                  </div>
+                  <span className="text-xs font-bold text-purple-200 block mt-0.5">
+                    Retiros (${formatMoney(retirosTotal)}) + Fijos + Deudas
+                  </span>
+                  <span className="text-[10px] text-gray-300 block mt-1">
+                    Cubierto 100% con {trajesMetaMes} trajes
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* SEGUIMIENTO EN VIVO DEL MES SELECCIONADO (CALCULADO POR MONTO REAL Y TRAJES EQUIVALENTES) */}
+            <div className="bg-white p-5 rounded-xl border border-ragucci-gold-light shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <Target className="w-5 h-5 text-ragucci-gold" />
+                  <h4 className="text-xs font-black uppercase text-ragucci-primary">
+                    Seguimiento en Vivo de Ventas ({filterMonth === 'all' ? `Todo ${filterYear}` : `Mes ${filterMonth}/${filterYear}`})
+                  </h4>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold text-gray-600 bg-gray-100 px-2.5 py-1 rounded-lg border border-gray-200">
+                    📋 <strong>{filteredOrders.length}</strong> ventas registradas
+                  </span>
+                  {filteredOrders.length > 0 && (
+                    <span className="text-[11px] font-bold text-ragucci-primary bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                      Ticket prom: <strong>${formatMoney(Math.round(ticketPromedioReal))}</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                {/* Progreso en Trajes Equivalentes (Base $2.900.000) */}
+                <div className="space-y-2 bg-gray-50 p-4 rounded-xl border border-gray-200">
+                  <div className="flex justify-between items-center text-xs font-bold">
+                    <span className="text-gray-700">Meta en Trajes Eq. ($2.9M)</span>
+                    <span className="text-ragucci-primary font-black font-sans text-sm">
+                      {trajesEquivalentesActuales.toFixed(1)} / {trajesMetaMes}.0 trajes
+                    </span>
+                  </div>
+                  <div className="w-full h-3.5 bg-gray-200 rounded-full overflow-hidden border border-gray-300">
+                    <div 
+                      style={{ width: `${pctAvanceMonto}%` }}
+                      className={`h-full transition-all duration-500 rounded-full ${trajesEquivalentesActuales >= trajesMetaMes ? 'bg-emerald-600' : 'bg-ragucci-gold'}`}
+                    ></div>
+                  </div>
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-gray-500 font-medium">{pctAvanceMonto}% de la meta</span>
+                    <span className={`font-bold ${trajesEquivalentesActuales >= trajesMetaMes ? 'text-emerald-600' : 'text-amber-700'}`}>
+                      {trajesEquivalentesActuales >= trajesMetaMes ? '🎉 ¡Meta superada!' : `Faltan ${trajesFaltantesEquivalentes.toFixed(1)} trajes eq.`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Progreso de Facturación Bruta */}
+                <div className="space-y-2 bg-gray-50 p-4 rounded-xl border border-gray-200">
+                  <div className="flex justify-between items-center text-xs font-bold">
+                    <span className="text-gray-700">Facturación Bruta Lograda</span>
+                    <span className="text-emerald-700 font-black font-sans text-sm">
+                      ${formatMoney(totals.venta)} / ${formatMoney(facturacionTotalMeta)}
+                    </span>
+                  </div>
+                  <div className="w-full h-3.5 bg-gray-200 rounded-full overflow-hidden border border-gray-300">
+                    <div 
+                      style={{ width: `${pctAvanceMonto}%` }}
+                      className={`h-full transition-all duration-500 rounded-full ${totals.venta >= facturacionTotalMeta ? 'bg-emerald-600' : 'bg-emerald-500'}`}
+                    ></div>
+                  </div>
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-gray-500 font-medium">${formatMoney(totals.venta)} contratados</span>
+                    <span className={`font-bold ${totals.venta >= facturacionTotalMeta ? 'text-emerald-600' : 'text-gray-700'}`}>
+                      {totals.venta >= facturacionTotalMeta ? '✅ Objetivo cubierto' : `Resta: $${formatMoney(dineroFaltante)}`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Estado de Cobertura de Retiros (Basado 100% en el Monto Facturado) */}
+                <div className="bg-amber-50/70 p-4 rounded-xl border border-amber-200 space-y-1.5">
+                  <span className="text-[10px] font-black uppercase text-amber-900 block">
+                    Estado de Retiros (Charly $5M + Lu $3.5M)
+                  </span>
+                  <p className="text-xs text-amber-950 font-medium leading-relaxed">
+                    {totals.venta >= facturacionTotalMeta ? (
+                      <strong className="text-emerald-700 font-black block">
+                        🟢 ¡Fondos 100% Disponibles! Se cubren todos los costos, deudas y los ${formatMoney(retirosTotal)} de retiros mensuales.
+                      </strong>
+                    ) : totals.venta >= (facturacionTotalMeta * 0.75) ? (
+                      <span className="text-emerald-900 font-bold block">
+                        🟢 Fijos y deudas cubiertos al 100%. Retiro de Lu ($3.5M) 100% disponible y 50% de Charly liberado. Restan ${formatMoney(dineroFaltante)} para completar Charly.
+                      </span>
+                    ) : totals.venta >= (facturacionTotalMeta * 0.50) ? (
+                      <span className="text-amber-900 font-bold block">
+                        🟡 Fijos y deudas cubiertos al 100%. Comenzando a liberar el retiro de Lu. Restan ${formatMoney(dineroFaltante)} ({trajesFaltantesEquivalentes.toFixed(1)} trajes eq.) para ambos retiros.
+                      </span>
+                    ) : totals.venta >= 5800000 ? (
+                      <span className="text-amber-900 font-medium block">
+                        🟠 <strong>Gastos Fijos del Local cubiertos (${formatMoney(Math.round(gastosFijosMes))})</strong> con los ${formatMoney(totals.venta)} facturados. Restan <strong>${formatMoney(dineroFaltante)}</strong> ({trajesFaltantesEquivalentes.toFixed(1)} trajes eq.) para saldar deudas y liberar los retiros de Charly y Lu.
+                      </span>
+                    ) : (
+                      <span className="text-amber-900 font-medium block">
+                        ⚠️ En etapa inicial de cobertura (${formatMoney(totals.venta)} facturados). Restan <strong>${formatMoney(dineroFaltante)}</strong> ({trajesFaltantesEquivalentes.toFixed(1)} trajes eq.) para cubrir fijos, deudas y retiros.
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* CONFIGURACIÓN Y PARÁMETROS EDITABLES DE RETIROS (CHARLY & LU) */}
+            <div className="bg-[#fffdfa] p-5 rounded-xl border border-ragucci-gold shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-ragucci-gold pb-2">
+                <div className="flex items-center gap-2">
+                  <Users className="w-5 h-5 text-ragucci-gold" />
+                  <h4 className="text-sm font-extrabold uppercase text-ragucci-primary">
+                    1. Configuración de Retiros Mensuales & Gastos Operativos
+                  </h4>
+                </div>
+                <span className="text-[11px] bg-ragucci-primary text-ragucci-gold font-bold px-2.5 py-0.5 rounded">
+                  Valores Mensuales
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white p-3.5 rounded-lg border border-gray-200 shadow-xs">
+                  <label className="block text-[11px] font-bold text-ragucci-primary uppercase mb-1">
+                    👔 Retiro Mensual Charly ($)
+                  </label>
+                  <MoneyInput value={sueldoCharly} onValueChange={(val) => setSueldoCharly(val)} />
+                  <span className="text-[10px] text-gray-500 block mt-1">Monto fijado: $5.000.000</span>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-lg border border-gray-200 shadow-xs">
+                  <label className="block text-[11px] font-bold text-ragucci-primary uppercase mb-1">
+                    👗 Retiro Mensual Lu ($)
+                  </label>
+                  <MoneyInput value={sueldoLu} onValueChange={(val) => setSueldoLu(val)} />
+                  <span className="text-[10px] text-gray-500 block mt-1">Monto fijado: $3.500.000</span>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-lg border border-gray-200 shadow-xs">
+                  <label className="block text-[11px] font-bold text-ragucci-primary uppercase mb-1">
+                    🏠 Gastos Fijos Local ($)
+                  </label>
+                  <div className="text-base font-black text-gray-900 font-sans p-2 bg-gray-50 rounded border border-gray-200">
+                    ${formatMoney(Math.round(gastosFijosMensualesBase))}
+                  </div>
+                  <span className="text-[10px] text-gray-500 block mt-1">Alquiler USD ({alquilerUsd} USD) + Exp./Serv.</span>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-lg border border-gray-200 shadow-xs">
+                  <label className="block text-[11px] font-bold text-ragucci-primary uppercase mb-1">
+                    💳 Cheques & Préstamos Mes ($)
+                  </label>
+                  <div className="text-base font-black text-amber-900 font-sans p-2 bg-amber-50 rounded border border-amber-200">
+                    ${formatMoney(deudasMes)}
+                  </div>
+                  <span className="text-[10px] text-gray-500 block mt-1">Cuotas / Cheques del mes</span>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={handleSaveMetasRetiros}
+                  className="bg-ragucci-primary hover:bg-ragucci-primary-light text-ragucci-gold text-xs font-black py-2 px-5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>💾 Guardar Retiros de Charly & Lu en la Nube</span>
+                </button>
+              </div>
+            </div>
+
+            {/* DESGLOSE ESPECÍFICO DEL COSTO UNITARIO Y MARGEN POR TRAJE ($2.900.000) */}
+            <div className="bg-white p-5 rounded-xl border border-ragucci-gold-light shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ragucci-gold pb-2">
+                <div className="flex items-center gap-2">
+                  <Scissors className="w-5 h-5 text-ragucci-gold" />
+                  <h4 className="text-sm font-extrabold uppercase text-ragucci-primary">
+                    2. Costos Unitarios de Confección & Margen Limpio por Traje
+                  </h4>
+                </div>
+                <span className="text-xs bg-emerald-100 text-emerald-900 font-black px-3 py-1 rounded-full">
+                  Ticket Base: ${formatMoney(ticketTrajeObj)}
+                </span>
+              </div>
+
+              <p className="text-xs text-gray-600">
+                Cada traje a medida contratado a <strong>${formatMoney(ticketTrajeObj)}</strong> deja un margen limpio de <strong>${formatMoney(margenLimpioTraje)} ({pctMargenLimpio.toFixed(1)}%)</strong> una vez abonados todos los insumos, talleres, forrería exclusiva Capetown y comisiones:
+              </p>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left border-collapse border border-gray-200">
+                  <thead>
+                    <tr className="bg-ragucci-primary text-ragucci-gold uppercase text-[11px]">
+                      <th className="py-2.5 px-3">Rubro / Insumo</th>
+                      <th className="py-2.5 px-3">Proveedor / Detalle</th>
+                      <th className="py-2.5 px-3 text-right">Costo Unitario ($)</th>
+                      <th className="py-2.5 px-3 text-center">% del Ticket</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 font-medium">
+                    <tr className="hover:bg-gray-50">
+                      <td className="py-2.5 px-3 font-bold text-gray-900">🧵 Tela Principal</td>
+                      <td className="py-2.5 px-3 text-gray-600">3.5 mts paño premium (Lanas / Blend)</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-red-600">${formatMoney(costoTelaObj)}</td>
+                      <td className="py-2.5 px-3 text-center font-bold text-gray-600">{((costoTelaObj / ticketTrajeObj) * 100).toFixed(1)}%</td>
+                    </tr>
+                    <tr className="hover:bg-gray-50">
+                      <td className="py-2.5 px-3 font-bold text-gray-900">✂️ Taller Sastre</td>
+                      <td className="py-2.5 px-3 text-gray-600">Santiago Sastre (Mano de obra confección artesanal)</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-red-600">${formatMoney(costoSastreObj)}</td>
+                      <td className="py-2.5 px-3 text-center font-bold text-gray-600">{((costoSastreObj / ticketTrajeObj) * 100).toFixed(1)}%</td>
+                    </tr>
+                    <tr className="hover:bg-gray-50">
+                      <td className="py-2.5 px-3 font-bold text-gray-900">🪡 Arreglos & Modista</td>
+                      <td className="py-2.5 px-3 text-gray-600">Ajustes de prueba y calce (María / Jesús / Arturo / Raúl)</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-red-600">${formatMoney(costoArreglosObj)}</td>
+                      <td className="py-2.5 px-3 text-center font-bold text-gray-600">{((costoArreglosObj / ticketTrajeObj) * 100).toFixed(1)}%</td>
+                    </tr>
+                    <tr className="hover:bg-gray-50 bg-amber-50/30">
+                      <td className="py-2.5 px-3 font-bold text-gray-900">👘 Forrería Exclusiva</td>
+                      <td className="py-2.5 px-3 text-amber-900 font-bold">Capetown (Unificada a la prenda)</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-red-600">${formatMoney(costoForreriaObj)}</td>
+                      <td className="py-2.5 px-3 text-center font-bold text-gray-600">{((costoForreriaObj / ticketTrajeObj) * 100).toFixed(1)}%</td>
+                    </tr>
+                    <tr className="hover:bg-gray-50">
+                      <td className="py-2.5 px-3 font-bold text-gray-900">🏷️ Avíos & Embalaje</td>
+                      <td className="py-2.5 px-3 text-gray-600">Percha madera lustrada + Funda Ragucci + Bolsa + Marbete</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-red-600">${formatMoney(costoAviosObj)}</td>
+                      <td className="py-2.5 px-3 text-center font-bold text-gray-600">{((costoAviosObj / ticketTrajeObj) * 100).toFixed(1)}%</td>
+                    </tr>
+                    <tr className="hover:bg-gray-50">
+                      <td className="py-2.5 px-3 font-bold text-gray-900">📦 Envíos & Logística</td>
+                      <td className="py-2.5 px-3 text-gray-600">Cadetería entre local, taller y modista</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-red-600">${formatMoney(costoEnviosObj)}</td>
+                      <td className="py-2.5 px-3 text-center font-bold text-gray-600">{((costoEnviosObj / ticketTrajeObj) * 100).toFixed(1)}%</td>
+                    </tr>
+                    <tr className="hover:bg-gray-50 bg-amber-50/50">
+                      <td className="py-2.5 px-3 font-bold text-gray-900">🤝 Comisión Ventas Tomy</td>
+                      <td className="py-2.5 px-3 text-amber-900 font-bold">Comisión comercial Tomy (10% sobre precio venta)</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-red-600">${formatMoney(ticketTrajeObj * comisionPctObj)}</td>
+                      <td className="py-2.5 px-3 text-center font-bold text-amber-900 font-extrabold">{(comisionPctObj * 100).toFixed(1)}%</td>
+                    </tr>
+                    <tr className="bg-gray-100 font-black text-gray-900 border-t-2 border-gray-300">
+                      <td colSpan={2} className="py-2.5 px-3 text-right uppercase">Total Costo de Producción por Traje:</td>
+                      <td className="py-2.5 px-3 text-right text-red-700 text-sm font-black">
+                        ${formatMoney(costoDirectoTotalTraje)}
+                      </td>
+                      <td className="py-2.5 px-3 text-center text-red-700 font-black">{pctCostoDirecto.toFixed(1)}%</td>
+                    </tr>
+                    <tr className="bg-emerald-700 text-white font-black text-sm">
+                      <td colSpan={2} className="py-3 px-3 uppercase text-emerald-100">
+                        🏆 MARGEN LIMPIO / GANANCIA NETA POR TRAJE:
+                      </td>
+                      <td className="py-3 px-3 text-right text-emerald-100 text-base font-extrabold">
+                        ${formatMoney(margenLimpioTraje)}
+                      </td>
+                      <td className="py-3 px-3 text-center text-emerald-200 font-extrabold">{pctMargenLimpio.toFixed(1)}%</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* DÓNDE VA CADA PESO FACTURADO AL ALCANZAR LA META */}
+            <div className="bg-white p-5 rounded-xl border border-ragucci-gold-light shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ragucci-gold pb-2">
+                <div className="flex items-center gap-2">
+                  <PieChart className="w-5 h-5 text-ragucci-gold" />
+                  <h4 className="text-sm font-extrabold uppercase text-ragucci-primary">
+                    3. Distribución de Fondos al Alcanzar la Meta (${formatMoney(facturacionTotalMeta)} con {trajesMetaMes} Trajes)
+                  </h4>
+                </div>
+                <span className="text-[11px] bg-ragucci-primary text-ragucci-gold font-bold px-2.5 py-0.5 rounded">
+                  100% Finanzas Saneadas
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <div className="p-4 rounded-xl border border-red-200 bg-red-50/50">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-extrabold text-red-950">1. Producción & Comisiones ({trajesMetaMes} Trajes)</span>
+                    <span className="bg-red-700 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{((costoProduccionTotalMeta / facturacionTotalMeta) * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="text-xl font-black text-red-700 font-sans mt-2">
+                    ${formatMoney(costoProduccionTotalMeta)}
+                  </div>
+                  <p className="text-[11px] text-red-800 mt-1">Telas, sastre, arreglos, forrería Capetown y 10% comisiones Tomy.</p>
+                </div>
+
+                <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/50">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-extrabold text-purple-950">2. Retiro Mensual Charly</span>
+                    <span className="bg-purple-700 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{((sueldoCharly / facturacionTotalMeta) * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="text-xl font-black text-purple-800 font-sans mt-2">
+                    ${formatMoney(sueldoCharly)}
+                  </div>
+                  <p className="text-[11px] text-purple-800 mt-1">Ingreso personal garantizado para Charly.</p>
+                </div>
+
+                <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/50">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-extrabold text-purple-950">3. Retiro Mensual Lu</span>
+                    <span className="bg-purple-700 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{((sueldoLu / facturacionTotalMeta) * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="text-xl font-black text-purple-800 font-sans mt-2">
+                    ${formatMoney(sueldoLu)}
+                  </div>
+                  <p className="text-[11px] text-purple-800 mt-1">Ingreso personal garantizado para Lu.</p>
+                </div>
+
+                <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/50">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-extrabold text-blue-950">4. Gastos Fijos del Local</span>
+                    <span className="bg-blue-700 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{((gastosFijosMes / facturacionTotalMeta) * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="text-xl font-black text-blue-800 font-sans mt-2">
+                    ${formatMoney(Math.round(gastosFijosMes))}
+                  </div>
+                  <p className="text-[11px] text-blue-800 mt-1">Alquiler en USD a Dólar Blue, expensas, luz, internet y redes.</p>
+                </div>
+
+                <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-extrabold text-amber-950">5. Cheques & Préstamos</span>
+                    <span className="bg-amber-700 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{((deudasMes / facturacionTotalMeta) * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="text-xl font-black text-amber-800 font-sans mt-2">
+                    ${formatMoney(deudasMes)}
+                  </div>
+                  <p className="text-[11px] text-amber-800 mt-1">Vencimientos bancarios y compromisos financieros mensuales.</p>
+                </div>
+
+                <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-extrabold text-emerald-950">6. Fondo de Reserva Sastrería</span>
+                    <span className="bg-emerald-700 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{((Math.max(0, fondoReservaResultante) / facturacionTotalMeta) * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="text-xl font-black text-emerald-800 font-sans mt-2">
+                    +${formatMoney(Math.round(Math.max(0, fondoReservaResultante)))}
+                  </div>
+                  <p className="text-[11px] text-emerald-800 mt-1">Colchón de caja y ahorro para imprevistos del negocio.</p>
+                </div>
+              </div>
+            </div>
+
+            {/* PLAN DE ACCIÓN SEMANAL */}
+            <div className="bg-slate-900 text-white p-5 rounded-xl border-2 border-ragucci-gold shadow-md space-y-4">
+              <div className="flex items-center gap-2 border-b border-ragucci-gold/30 pb-2">
+                <Trophy className="w-5 h-5 text-ragucci-gold" />
+                <h4 className="text-sm font-black uppercase text-ragucci-gold tracking-wide">
+                  4. Plan de Acción Semanal (Ritmo de Cierre: 2 a 2.2 Trajes por Semana)
+                </h4>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="bg-white/10 p-3.5 rounded-lg border border-white/15 space-y-1">
+                  <span className="text-[10px] font-black uppercase text-ragucci-gold block">Semana 1 (Trajes 1 y 2)</span>
+                  <strong className="text-sm font-extrabold text-white block">${formatMoney(2 * ticketTrajeObj)} Facturados</strong>
+                  <p className="text-gray-300 text-[11px]">
+                    Cubre la confección de ambos trajes + el 100% del Alquiler y Gastos Fijos del Local.
+                  </p>
+                  <span className="text-[10px] bg-emerald-900/80 text-emerald-200 px-2 py-0.5 rounded font-bold inline-block">
+                    ✓ Fijos Asegurados
+                  </span>
+                </div>
+
+                <div className="bg-white/10 p-3.5 rounded-lg border border-white/15 space-y-1">
+                  <span className="text-[10px] font-black uppercase text-ragucci-gold block">Semana 2 (Trajes 3 y 4)</span>
+                  <strong className="text-sm font-extrabold text-white block">${formatMoney(4 * ticketTrajeObj)} Acumulados</strong>
+                  <p className="text-gray-300 text-[11px]">
+                    Cubre la confección + 100% de Cheques y Préstamos del mes + inicio de retiros.
+                  </p>
+                  <span className="text-[10px] bg-amber-900/80 text-amber-200 px-2 py-0.5 rounded font-bold inline-block">
+                    ✓ Deudas Cubiertas
+                  </span>
+                </div>
+
+                <div className="bg-white/10 p-3.5 rounded-lg border border-white/15 space-y-1">
+                  <span className="text-[10px] font-black uppercase text-ragucci-gold block">Semana 3 (Trajes 5 y 6)</span>
+                  <strong className="text-sm font-extrabold text-white block">${formatMoney(6 * ticketTrajeObj)} Acumulados</strong>
+                  <p className="text-gray-300 text-[11px]">
+                    Cubre 100% el Retiro de Lu (${formatMoney(sueldoLu)}) y el 50% del Retiro de Charly.
+                  </p>
+                  <span className="text-[10px] bg-purple-900/80 text-purple-200 px-2 py-0.5 rounded font-bold inline-block">
+                    ✓ Retiro Lu Liberado
+                  </span>
+                </div>
+
+                <div className="bg-white/10 p-3.5 rounded-lg border border-white/15 space-y-1">
+                  <span className="text-[10px] font-black uppercase text-ragucci-gold block">Semana 4 (Trajes 7 a {trajesMetaMes})</span>
+                  <strong className="text-sm font-extrabold text-white block">${formatMoney(facturacionTotalMeta)} Acumulados</strong>
+                  <p className="text-gray-300 text-[11px]">
+                    Cubre 100% el Retiro de Charly (${formatMoney(sueldoCharly)}) y deja remanente en caja.
+                  </p>
+                  <span className="text-[10px] bg-emerald-500 text-slate-950 px-2 py-0.5 rounded font-black inline-block">
+                    🎉 ¡Meta 100% Cumplida!
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Explanation Modal */}
       {activeExplanation && (

@@ -10,7 +10,7 @@ import {
   getDoc,
   onSnapshot
 } from "firebase/firestore";
-import { Order, AppConfig, CashMovement, ProspectAppointment, StockItem, FinancialCommitment } from "../types";
+import { Order, AppConfig, CashMovement, ProspectAppointment, StockItem, FinancialCommitment, FabricSupplierPayment, WorkshopPayment } from "../types";
 import { DEFAULT_CONFIG } from "../utils/constants";
 
 const firebaseConfig = {
@@ -113,9 +113,17 @@ export const fetchConfig = async (): Promise<AppConfig> => {
       cloudData = DEFAULT_CONFIG;
     }
 
-    if (!cloudData.arreglosPrecios) cloudData.arreglosPrecios = DEFAULT_CONFIG.arreglosPrecios;
-    if (!cloudData.aviosPrecios) cloudData.aviosPrecios = DEFAULT_CONFIG.aviosPrecios;
+    cloudData.arreglosPrecios = {
+      ...DEFAULT_CONFIG.arreglosPrecios,
+      ...(cloudData.arreglosPrecios || {}),
+      MARIA: { ...(DEFAULT_CONFIG.arreglosPrecios?.MARIA || {}), ...(cloudData.arreglosPrecios?.MARIA || {}) },
+      JESUS: { ...(DEFAULT_CONFIG.arreglosPrecios?.JESUS || {}), ...(cloudData.arreglosPrecios?.JESUS || {}) },
+      ARTURO: { ...(DEFAULT_CONFIG.arreglosPrecios?.ARTURO || {}), ...(cloudData.arreglosPrecios?.ARTURO || {}) },
+      RAUL: { ...(DEFAULT_CONFIG.arreglosPrecios?.RAUL || {}), ...(cloudData.arreglosPrecios?.RAUL || {}) }
+    };
+    cloudData.aviosPrecios = { ...DEFAULT_CONFIG.aviosPrecios, ...(cloudData.aviosPrecios || {}) };
     if (!cloudData.rtwPrecios) cloudData.rtwPrecios = DEFAULT_CONFIG.rtwPrecios;
+    if (!cloudData.smoking_chaleco) cloudData.smoking_chaleco = DEFAULT_CONFIG.smoking_chaleco;
 
     localStorage.setItem('ragucci_config', JSON.stringify(cloudData));
     return cloudData;
@@ -289,3 +297,166 @@ export const deleteFinancialCommitment = async (firestoreId: string): Promise<vo
     throw error;
   }
 };
+
+// ============================================================================
+// REGLAS Y MEMORIA DE JARVIS (PERSISTENCIA PERMANENTE EN FIRESTORE)
+// ============================================================================
+const jarvisRulesColRef = collection(db, "ragucci_jarvis_rules");
+
+export interface JarvisLearnedRule {
+  id?: string;
+  firestoreId?: string;
+  trigger: string;
+  response: string;
+  actionTab?: any;
+  rule: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export const subscribeJarvisRules = (callback: (rules: JarvisLearnedRule[]) => void) => {
+  return onSnapshot(jarvisRulesColRef, (snapshot) => {
+    const list: JarvisLearnedRule[] = snapshot.docs.map((docSnap) => ({
+      id: docSnap.id,
+      firestoreId: docSnap.id,
+      ...(docSnap.data() as any),
+    }));
+    callback(list);
+  }, (error) => {
+    console.warn("Error al escuchar reglas de Jarvis en tiempo real:", error);
+  });
+};
+
+export const saveJarvisRule = async (ruleData: Partial<JarvisLearnedRule>, id?: string): Promise<string> => {
+  try {
+    const ruleId = id || ruleData.id || `rule-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+    const cleanData = {
+      id: ruleId,
+      trigger: (ruleData.trigger || '').trim().toLowerCase(),
+      response: (ruleData.response || '').trim(),
+      actionTab: ruleData.actionTab || null,
+      rule: ruleData.rule || `Cuando te diga "${ruleData.trigger}" responde "${ruleData.response}"`,
+      createdAt: ruleData.createdAt || new Date().toISOString(),
+      updatedAt: ruleData.updatedAt || new Date().toISOString()
+    };
+    await setDoc(doc(db, "ragucci_jarvis_rules", ruleId), cleanData);
+    return ruleId;
+  } catch (error) {
+    console.error("Error al guardar regla de Jarvis en Firestore:", error);
+    throw error;
+  }
+};
+
+export const deleteJarvisRule = async (ruleId: string): Promise<void> => {
+  try {
+    await deleteDoc(doc(db, "ragucci_jarvis_rules", ruleId));
+  } catch (error) {
+    console.error("Error al eliminar regla de Jarvis en Firestore:", error);
+    throw error;
+  }
+};
+
+export const clearAllJarvisRules = async (rules: JarvisLearnedRule[]): Promise<void> => {
+  try {
+    const promises = rules.map(r => {
+      const id = r.firestoreId || r.id;
+      if (id) return deleteDoc(doc(db, "ragucci_jarvis_rules", id));
+      return Promise.resolve();
+    });
+    await Promise.all(promises);
+  } catch (error) {
+    console.error("Error al vaciar reglas de Jarvis en Firestore:", error);
+    throw error;
+  }
+};
+
+// ============================================================================
+// PAGOS A PROVEEDORES DE TELAS (PERSISTENCIA FIRESTORE)
+// ============================================================================
+const fabricPaymentsColRef = collection(db, "ragucci_fabric_payments");
+
+export const subscribeFabricSupplierPayments = (callback: (payments: FabricSupplierPayment[]) => void) => {
+  return onSnapshot(fabricPaymentsColRef, (snapshot) => {
+    const list: FabricSupplierPayment[] = snapshot.docs.map((docSnap) => ({
+      ...(docSnap.data() as FabricSupplierPayment),
+      firestoreId: docSnap.id,
+      id: docSnap.id
+    }));
+    callback(list);
+  }, (error) => {
+    console.error("Error al escuchar pagos a proveedores de telas en tiempo real:", error);
+  });
+};
+
+export const saveFabricSupplierPayment = async (paymentData: FabricSupplierPayment, firestoreId?: string): Promise<string> => {
+  try {
+    const { firestoreId: _, ...dataToSave } = paymentData;
+    const cleanData = JSON.parse(JSON.stringify(dataToSave));
+
+    if (firestoreId) {
+      await setDoc(doc(db, "ragucci_fabric_payments", firestoreId), cleanData);
+      return firestoreId;
+    } else {
+      const docRef = await addDoc(fabricPaymentsColRef, cleanData);
+      return docRef.id;
+    }
+  } catch (error) {
+    console.error("Error al guardar pago a proveedor de telas en Firestore:", error);
+    throw error;
+  }
+};
+
+export const deleteFabricSupplierPayment = async (firestoreId: string): Promise<void> => {
+  try {
+    await deleteDoc(doc(db, "ragucci_fabric_payments", firestoreId));
+  } catch (error) {
+    console.error("Error al eliminar pago a proveedor de telas:", error);
+    throw error;
+  }
+};
+
+// ============================================================================
+// PAGOS A TALLERES / SASTRES / MODISTAS (PERSISTENCIA FIRESTORE)
+// ============================================================================
+const workshopPaymentsColRef = collection(db, "ragucci_workshop_payments");
+
+export const subscribeWorkshopPayments = (callback: (payments: WorkshopPayment[]) => void) => {
+  return onSnapshot(workshopPaymentsColRef, (snapshot) => {
+    const list: WorkshopPayment[] = snapshot.docs.map((docSnap) => ({
+      ...(docSnap.data() as WorkshopPayment),
+      firestoreId: docSnap.id,
+      id: docSnap.id
+    }));
+    callback(list);
+  }, (error) => {
+    console.error("Error al escuchar pagos a talleres en tiempo real:", error);
+  });
+};
+
+export const saveWorkshopPayment = async (paymentData: WorkshopPayment, firestoreId?: string): Promise<string> => {
+  try {
+    const { firestoreId: _, ...dataToSave } = paymentData;
+    const cleanData = JSON.parse(JSON.stringify(dataToSave));
+
+    if (firestoreId) {
+      await setDoc(doc(db, "ragucci_workshop_payments", firestoreId), cleanData);
+      return firestoreId;
+    } else {
+      const docRef = await addDoc(workshopPaymentsColRef, cleanData);
+      return docRef.id;
+    }
+  } catch (error) {
+    console.error("Error al guardar pago a taller en Firestore:", error);
+    throw error;
+  }
+};
+
+export const deleteWorkshopPayment = async (firestoreId: string): Promise<void> => {
+  try {
+    await deleteDoc(doc(db, "ragucci_workshop_payments", firestoreId));
+  } catch (error) {
+    console.error("Error al eliminar pago a taller:", error);
+    throw error;
+  }
+};
+

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Order, ProspectAppointment } from '../../types';
-import { formatDate, formatMoney, getTodayString } from '../../utils/formatters';
+import { formatDate, formatMoney, getTodayString, formatLocalDate } from '../../utils/formatters';
 import { OrderDetailModal } from '../orders/OrderDetailModal';
 import { downloadFullCalendarICS } from '../../utils/calendarFeed';
 import { 
@@ -374,7 +374,7 @@ export const CalendarView: React.FC = () => {
   const summaryMetrics = useMemo(() => {
     const now = new Date();
     const next7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const next7DaysStr = next7Days.toISOString().split('T')[0];
+    const next7DaysStr = formatLocalDate(next7Days);
 
     let upcomingWeekDeliveries = 0;
     let activePruebas = 0;
@@ -624,7 +624,7 @@ export const CalendarView: React.FC = () => {
                               ? 'bg-sky-100 text-sky-900 border-sky-300'
                               : 'bg-amber-100 text-amber-900 border-amber-300'
                           }`}
-                          title={`${evt.order.client} - ${evt.order.products?.[0]?.description || 'Orden'}`}
+                          title={`${evt.order.client} - ${evt.order.products?.[0]?.description || evt.order.rtwItems?.[0]?.desc || evt.order.type || 'Orden'}`}
                         >
                           {evt.type === 'overdue' ? '⚠️' : evt.type === 'prueba' ? '🔵' : '🚚'} {evt.order.client}
                         </div>
@@ -942,17 +942,36 @@ export const CalendarView: React.FC = () => {
                         </div>
 
                         <div className="flex items-center gap-1">
-                          <select
-                            value={order.status || '🔴 Pendiente'}
-                            onChange={(e) => handleOrderStatusChange(order, e.target.value)}
-                            className="p-1 border border-gray-300 rounded bg-gray-50 font-bold text-[11px] cursor-pointer focus:outline-none focus:border-ragucci-gold"
-                          >
-                            <option value="🔴 Pendiente">🔴 Pendiente</option>
-                            <option value="🟠 Tela en Local">🟠 Tela en Local</option>
-                            <option value="🟡 En Taller">🟡 En Taller</option>
-                            <option value="🔵 Prueba">🔵 Prueba</option>
-                            <option value="🟢 Entregado">🟢 Entregado / Pagado</option>
-                          </select>
+                          {(() => {
+                            const isRTW = (order.origin || '').toLowerCase().includes('tienda nube') || (order.origin || '').toLowerCase().includes('rtw') || !!(order.rtwItems && order.rtwItems.length > 0);
+                            if (isRTW) {
+                              return (
+                                <select
+                                  value={order.status || '🔴 Pendiente'}
+                                  onChange={(e) => handleOrderStatusChange(order, e.target.value)}
+                                  className="p-1 border border-gray-300 rounded bg-gray-50 font-bold text-[11px] cursor-pointer focus:outline-none focus:border-ragucci-gold"
+                                >
+                                  <option value="🔴 Pendiente">🔴 Pendiente</option>
+                                  <option value="📦 Despachado">📦 Despachado</option>
+                                  <option value="🟢 Entregado">🟢 Entregado / Pagado</option>
+                                </select>
+                              );
+                            }
+                            return (
+                              <select
+                                value={order.status || '🔴 Pendiente'}
+                                onChange={(e) => handleOrderStatusChange(order, e.target.value)}
+                                className="p-1 border border-gray-300 rounded bg-gray-50 font-bold text-[11px] cursor-pointer focus:outline-none focus:border-ragucci-gold"
+                              >
+                                <option value="🔴 Pendiente">🔴 Pendiente</option>
+                                <option value="🟣 Tela Pedida">🟣 Tela Pedida</option>
+                                <option value="🟠 Tela en Local">🟠 Tela en Local</option>
+                                <option value="🟡 En Taller">🟡 En Taller</option>
+                                <option value="🔵 Prueba">🔵 Prueba</option>
+                                <option value="🟢 Entregado">🟢 Entregado / Pagado</option>
+                              </select>
+                            );
+                          })()}
 
                           {cleanPhone && (
                             <a

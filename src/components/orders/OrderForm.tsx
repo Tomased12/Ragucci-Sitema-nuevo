@@ -1374,7 +1374,10 @@ export const OrderForm: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setRtwItems([...rtwItems, { desc: '', qty: 1, price: 0, salePrice: 0, costPrice: 0, status: '🔴 Pendiente' }])}
+          onClick={() => {
+            const defaultChannel: 'tienda_nube' | 'local' = (origin || '').toLowerCase().includes('nube') ? 'tienda_nube' : 'local';
+            setRtwItems([...rtwItems, { desc: '', qty: 1, price: 0, salePrice: 0, costPrice: 0, status: '🔴 Pendiente', channel: defaultChannel }]);
+          }}
           className="bg-ragucci-primary text-ragucci-gold hover:bg-ragucci-primary-light text-xs font-bold py-2 px-3 rounded transition-colors mb-4 flex items-center gap-1"
         >
           <Plus className="w-3.5 h-3.5" />

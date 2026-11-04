@@ -3,7 +3,7 @@ import { RTWItem, StockItem } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { MoneyInput } from '../common/MoneyInput';
 import { formatMoney } from '../../utils/formatters';
-import { Trash2, Gift, Package, Check, AlertTriangle, Tag, Palette } from 'lucide-react';
+import { Trash2, Gift, Package, Check, AlertTriangle, Tag, Palette, Store, Cloud } from 'lucide-react';
 
 interface RTWBlockProps {
   item: RTWItem;
@@ -339,17 +339,85 @@ export const RTWBlock: React.FC<RTWBlockProps> = ({ item, clientName, onChange, 
           />
         </div>
 
-        {/* Estado Prenda RTW */}
-        <div className="flex items-center gap-1 bg-gray-50 border border-gray-300 px-2 py-2 rounded-lg shrink-0 self-end mb-0.5">
-          <span className="text-[10px] font-black text-gray-500 uppercase">Estado:</span>
+        {/* Canal de Venta RTW: Tienda Nube vs Comprado en el Local */}
+        <div className="flex flex-col gap-0.5 self-end mb-0.5">
+          <label className="text-[10px] font-bold text-gray-500 uppercase">Canal:</label>
+          <div className="inline-flex rounded-lg border border-gray-300 p-0.5 bg-gray-100 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => {
+                const nextStatus = (item.status || '').includes('Taller') ? '🔴 Pendiente' : (item.status || '🔴 Pendiente');
+                onChange({ ...item, channel: 'tienda_nube', status: nextStatus });
+              }}
+              className={`px-2 py-1 text-[11px] font-extrabold rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                (item.channel === 'tienda_nube' || (!item.channel && (item.status || '').includes('Despachado')))
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+              title="Venta por Tienda Nube"
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              <span>Tienda Nube</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const nextStatus = (item.status || '').includes('Despachado') ? '🔴 Pendiente' : (item.status || '🔴 Pendiente');
+                onChange({ ...item, channel: 'local', status: nextStatus });
+              }}
+              className={`px-2 py-1 text-[11px] font-extrabold rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                (item.channel === 'local' || (!item.channel && !(item.status || '').includes('Despachado')))
+                  ? 'bg-ragucci-primary text-ragucci-gold shadow-xs'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+              title="Comprado en el Local"
+            >
+              <Store className="w-3.5 h-3.5" />
+              <span>En Local</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Estado Prenda RTW (diferenciado según canal) */}
+        <div className="flex flex-col gap-0.5 self-end mb-0.5">
+          <label className="text-[10px] font-bold text-gray-500 uppercase">Estado:</label>
           <select
             value={item.status || '🔴 Pendiente'}
-            onChange={(e) => onChange({ ...item, status: e.target.value })}
-            className="text-xs font-black bg-white border border-gray-300 rounded px-1.5 py-0.5 text-ragucci-primary focus:outline-none focus:border-ragucci-gold cursor-pointer"
+            onChange={(e) => {
+              const newSt = e.target.value;
+              let modista: string | undefined = undefined;
+              if (newSt.includes('Raúl')) modista = 'RAUL';
+              else if (newSt.includes('María')) modista = 'MARIA';
+              else if (newSt.includes('Jesús')) modista = 'JESUS';
+              else if (newSt.includes('Arturo')) modista = 'ARTURO';
+              else if (newSt.includes('Otro')) modista = 'OTRO';
+              onChange({
+                ...item,
+                status: newSt,
+                modista: modista !== undefined ? modista : item.modista
+              });
+            }}
+            className="text-xs font-black bg-white border border-gray-300 rounded px-2 py-1.5 text-ragucci-primary focus:outline-none focus:border-ragucci-gold cursor-pointer shadow-2xs"
           >
-            <option value="🔴 Pendiente">🔴 Pendiente</option>
-            <option value="📦 Despachado">📦 Despachado</option>
-            <option value="🟢 Entregado">🟢 Entregado</option>
+            {(item.channel === 'local' || (!item.channel && !(item.status || '').includes('Despachado'))) ? (
+              <>
+                <option value="🔴 Pendiente">🔴 Pendiente</option>
+                <optgroup label="🟡 En Taller (Ajustes)">
+                  <option value="🟡 En Taller (Raúl)">🟡 En Taller (Raúl)</option>
+                  <option value="🟡 En Taller (María)">🟡 En Taller (María)</option>
+                  <option value="🟡 En Taller (Jesús)">🟡 En Taller (Jesús)</option>
+                  <option value="🟡 En Taller (Arturo)">🟡 En Taller (Arturo)</option>
+                  <option value="🟡 En Taller (Otro)">🟡 En Taller (Otro)</option>
+                </optgroup>
+                <option value="🟢 Entregado">🟢 Entregado</option>
+              </>
+            ) : (
+              <>
+                <option value="🔴 Pendiente">🔴 Pendiente</option>
+                <option value="📦 Despachado">📦 Despachado</option>
+                <option value="🟢 Entregado">🟢 Entregado</option>
+              </>
+            )}
           </select>
         </div>
 

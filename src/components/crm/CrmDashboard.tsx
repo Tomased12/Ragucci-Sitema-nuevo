@@ -335,7 +335,7 @@ export const CrmDashboard: React.FC = () => {
                           <span>{formatDate(client.latestOrderDate)}</span>
                         </div>
                         <span className="text-[10px] text-gray-400 block truncate max-w-[140px]">
-                          {client.latestOrder.products?.[0]?.description || 'Orden a medida'}
+                          {client.latestOrder.products?.[0]?.description || client.latestOrder.rtwItems?.[0]?.desc || client.latestOrder.type || 'Orden / Artículo'}
                         </span>
                       </td>
 

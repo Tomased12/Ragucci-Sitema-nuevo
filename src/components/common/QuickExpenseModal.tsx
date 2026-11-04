@@ -15,6 +15,7 @@ const PRESET_CATEGORIES = [
   'Maria',
   'Arturo',
   'Jesus',
+  'Raul',
   'Santiago',
   'Alquiler',
   'Charly',

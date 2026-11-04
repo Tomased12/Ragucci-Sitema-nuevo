@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Order, AppConfig, TabType, CashMovement, ProspectAppointment, StockItem, FinancialCommitment, UserInitial } from '../types';
+import { Order, AppConfig, TabType, CashMovement, ProspectAppointment, StockItem, FinancialCommitment, FabricSupplierPayment, WorkshopPayment, UserInitial } from '../types';
 import { DEFAULT_CONFIG } from '../utils/constants';
 import { 
   subscribeOrders, 
@@ -7,6 +7,8 @@ import {
   subscribeProspectAppointments,
   subscribeStockItems,
   subscribeFinancialCommitments,
+  subscribeFabricSupplierPayments,
+  subscribeWorkshopPayments,
   fetchConfig, 
   saveOrder, 
   deleteOrder, 
@@ -18,7 +20,11 @@ import {
   saveStockItem,
   deleteStockItem,
   saveFinancialCommitment,
-  deleteFinancialCommitment
+  deleteFinancialCommitment,
+  saveFabricSupplierPayment,
+  deleteFabricSupplierPayment,
+  saveWorkshopPayment,
+  deleteWorkshopPayment
 } from '../services/firebase';
 import { fetchDolarBlue } from '../services/dolar';
 
@@ -35,6 +41,8 @@ interface AppContextType {
   prospectAppointments: ProspectAppointment[];
   stockItems: StockItem[];
   financialCommitments: FinancialCommitment[];
+  fabricSupplierPayments: FabricSupplierPayment[];
+  workshopPayments: WorkshopPayment[];
   dolarBlueVenta: number;
   activeTab: TabType;
   editingOrderId: string | null;
@@ -60,6 +68,14 @@ interface AppContextType {
   removeStockItemData: (firestoreId: string) => Promise<void>;
   saveFinancialCommitmentData: (item: FinancialCommitment, firestoreId?: string) => Promise<void>;
   removeFinancialCommitmentData: (firestoreId: string) => Promise<void>;
+  saveFabricSupplierPaymentData: (payment: FabricSupplierPayment, firestoreId?: string) => Promise<void>;
+  removeFabricSupplierPaymentData: (firestoreId: string) => Promise<void>;
+  saveWorkshopPaymentData: (payment: WorkshopPayment, firestoreId?: string) => Promise<void>;
+  removeWorkshopPaymentData: (firestoreId: string) => Promise<void>;
+  balanceFilterMonth: string;
+  balanceFilterYear: string;
+  setBalanceFilterMonth: (month: string) => void;
+  setBalanceFilterYear: (year: string) => void;
 }
 
 const USER_PROFILES: Record<UserInitial, AppUserProfile> = {
@@ -118,6 +134,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [prospectAppointments, setProspectAppointments] = useState<ProspectAppointment[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [financialCommitments, setFinancialCommitments] = useState<FinancialCommitment[]>([]);
+  const [fabricSupplierPayments, setFabricSupplierPayments] = useState<FabricSupplierPayment[]>([]);
+  const [workshopPayments, setWorkshopPayments] = useState<WorkshopPayment[]>([]);
   const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [dolarBlueVenta, setDolarBlueVenta] = useState<number>(1500);
   const [activeTab, setActiveTab] = useState<TabType>('carga');
@@ -128,6 +146,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [rememberedUsers, setRememberedUsers] = useState<Partial<Record<UserInitial, string>>>(() => getRememberedUsers());
   const [currentUser, setCurrentUser] = useState<AppUserProfile | null>(() => getStoredCurrentUser());
+  const [balanceFilterMonth, setBalanceFilterMonth] = useState<string>('all');
+  const [balanceFilterYear, setBalanceFilterYear] = useState<string>(new Date().getFullYear().toString());
 
   useEffect(() => {
    localStorage.setItem(STORAGE_KEYS.rememberedUsers, JSON.stringify(rememberedUsers));
@@ -220,12 +240,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
      setFinancialCommitments(fetchedCommitments);
    });
 
+   const unsubscribeFabricPayments = subscribeFabricSupplierPayments((fetchedFabricPayments) => {
+     setFabricSupplierPayments(fetchedFabricPayments);
+   });
+
+   const unsubscribeWorkshop = subscribeWorkshopPayments((fetchedWorkshopPayments) => {
+     setWorkshopPayments(fetchedWorkshopPayments);
+   });
+
    return () => {
      unsubscribeOrders();
      unsubscribeCash();
      unsubscribeProspects();
      unsubscribeStock();
      unsubscribeCommitments();
+     unsubscribeFabricPayments();
+     unsubscribeWorkshop();
    };
   }, []);
 
@@ -284,6 +314,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await deleteFinancialCommitment(firestoreId);
   };
 
+  const saveFabricSupplierPaymentData = async (payment: FabricSupplierPayment, firestoreId?: string) => {
+    await saveFabricSupplierPayment(withAuditFields(payment), firestoreId);
+  };
+
+  const removeFabricSupplierPaymentData = async (firestoreId: string) => {
+    await deleteFabricSupplierPayment(firestoreId);
+  };
+
+  const saveWorkshopPaymentData = async (payment: WorkshopPayment, firestoreId?: string) => {
+    await saveWorkshopPayment(withAuditFields(payment), firestoreId);
+  };
+
+  const removeWorkshopPaymentData = async (firestoreId: string) => {
+    await deleteWorkshopPayment(firestoreId);
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -293,6 +339,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         prospectAppointments,
         stockItems,
         financialCommitments,
+        fabricSupplierPayments,
+        workshopPayments,
         dolarBlueVenta,
         activeTab,
         editingOrderId,
@@ -317,7 +365,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveStockItemData,
         removeStockItemData,
         saveFinancialCommitmentData,
-        removeFinancialCommitmentData
+        removeFinancialCommitmentData,
+        saveFabricSupplierPaymentData,
+        removeFabricSupplierPaymentData,
+        saveWorkshopPaymentData,
+        removeWorkshopPaymentData,
+        balanceFilterMonth,
+        balanceFilterYear,
+        setBalanceFilterMonth,
+        setBalanceFilterYear
       }}
     >
      {children}

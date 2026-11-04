@@ -180,11 +180,20 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ order, isOpe
                       Cobrado: ${formatMoney(rtwSale * rtw.qty)}
                     </span>
                   )}
+                  <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border ${
+                    rtw.channel === 'tienda_nube'
+                      ? 'bg-sky-50 text-sky-900 border-sky-200'
+                      : 'bg-amber-50 text-amber-900 border-amber-200'
+                  }`}>
+                    {rtw.channel === 'tienda_nube' ? '☁️ Tienda Nube' : '🏬 En Local'}
+                  </span>
                   <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded shadow-2xs ${
                     (rtw.status || '').includes('Entregado')
                       ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                       : (rtw.status || '').includes('Despachado')
                       ? 'bg-sky-50 text-sky-800 border border-sky-200'
+                      : (rtw.status || '').includes('Taller')
+                      ? 'bg-yellow-50 text-yellow-800 border border-yellow-200'
                       : 'bg-red-50 text-red-800 border border-red-200'
                   }`}>
                     {rtw.status || '🔴 Pendiente'}
