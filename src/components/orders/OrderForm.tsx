@@ -591,7 +591,7 @@ export const OrderForm: React.FC = () => {
       hasInvoice,
       invoiceNumber: hasInvoice ? (invoiceNumber.trim() || undefined) : undefined,
       invoiceDetails: hasInvoice ? (invoiceDetails.trim() || undefined) : undefined,
-      bajadaTiendaNube: Boolean(bajadaTiendaNube)
+      bajadaTiendaNube: ((origin || '').toLowerCase().includes('nube') || (sanitizedRtwItems && sanitizedRtwItems.length > 0 && sanitizedRtwItems.every(r => r.channel === 'tienda_nube'))) ? true : Boolean(bajadaTiendaNube)
     };
 
     try {
@@ -1241,11 +1241,28 @@ export const OrderForm: React.FC = () => {
             </label>
             <select
               value={origin}
-              onChange={(e) => setOrigin(e.target.value)}
+              onChange={(e) => {
+                const newOrig = e.target.value;
+                setOrigin(newOrig);
+                const isNube = newOrig.toLowerCase().includes('nube');
+                if (rtwItems.length > 0) {
+                  setRtwItems(rtwItems.map(r => ({
+                    ...r,
+                    channel: isNube ? 'tienda_nube' : 'local'
+                  })));
+                }
+                if (isNube) {
+                  setBajadaTiendaNube(true);
+                }
+              }}
               className="w-full p-2.5 border border-gray-300 rounded text-sm focus:outline-none focus:border-ragucci-gold font-medium"
             >
               <option value="Local (A Medida)">Local (A Medida)</option>
+              <option value="Local (RTW / Terminado)">Local (RTW / Terminado)</option>
               <option value="Tienda Nube (RTW)">Tienda Nube (RTW)</option>
+              {origin && !['Local (A Medida)', 'Local (RTW / Terminado)', 'Tienda Nube (RTW)'].includes(origin) && (
+                <option value={origin}>{origin}</option>
+              )}
             </select>
           </div>
         </div>
@@ -1392,29 +1409,41 @@ export const OrderForm: React.FC = () => {
         </button>
 
         {rtwItems.length > 0 && (
-          <div className="bg-amber-50/80 border border-amber-300 rounded-lg p-2.5 mb-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 shadow-2xs">
-            <div>
-              <span className="text-xs font-black uppercase text-ragucci-primary flex items-center gap-1.5">
-                <span>☁️ Control de Stock en Tienda Nube</span>
-              </span>
-              <p className="text-[10.5px] text-gray-600 mt-0.5">
-                {bajadaTiendaNube 
-                  ? '✓ Marcado como ya descontado del stock online en Tienda Nube.'
-                  : '⚠️ Pendiente de descontar en Tienda Nube (también figurará una casilla en el Libro de Órdenes para tildarlo con 1 clic).'}
-              </p>
+          ((origin || '').toLowerCase().includes('nube') || (rtwItems.every(r => r.channel === 'tienda_nube'))) ? (
+            <div className="bg-sky-50 border border-sky-300 rounded-lg p-2.5 mb-4 flex items-center gap-2.5 text-sky-950 shadow-2xs">
+              <span className="text-xl">☁️</span>
+              <div className="text-xs">
+                <span className="font-extrabold uppercase block text-sky-950">Venta Tienda Nube (Online)</span>
+                <p className="text-[10.5px] text-sky-800 mt-0.5">
+                  El stock online es descontado automáticamente por Tienda Nube al concretarse la compra en la web. No requiere marcar casilla manual.
+                </p>
+              </div>
             </div>
-            <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded border border-gray-300 hover:border-ragucci-gold shadow-2xs shrink-0">
-              <input
-                type="checkbox"
-                checked={bajadaTiendaNube}
-                onChange={(e) => setBajadaTiendaNube(e.target.checked)}
-                className="w-4 h-4 accent-ragucci-gold cursor-pointer"
-              />
-              <span className="text-xs font-bold text-gray-800">
-                {bajadaTiendaNube ? '✓ Bajado de Tienda Nube' : 'Falta bajar de TN'}
-              </span>
-            </label>
-          </div>
+          ) : (
+            <div className="bg-amber-50/80 border border-amber-300 rounded-lg p-2.5 mb-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 shadow-2xs">
+              <div>
+                <span className="text-xs font-black uppercase text-ragucci-primary flex items-center gap-1.5">
+                  <span>☁️ Control de Stock en Tienda Nube (Venta en Local)</span>
+                </span>
+                <p className="text-[10.5px] text-gray-600 mt-0.5">
+                  {bajadaTiendaNube 
+                    ? '✓ Marcado como ya descontado del stock online en Tienda Nube.'
+                    : '⚠️ Pendiente de descontar en Tienda Nube (figurará la casilla en el Libro de Órdenes para tildarlo cuando lo bajes).'}
+                </p>
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded border border-gray-300 hover:border-ragucci-gold shadow-2xs shrink-0">
+                <input
+                  type="checkbox"
+                  checked={bajadaTiendaNube}
+                  onChange={(e) => setBajadaTiendaNube(e.target.checked)}
+                  className="w-4 h-4 accent-ragucci-gold cursor-pointer"
+                />
+                <span className="text-xs font-bold text-gray-800">
+                  {bajadaTiendaNube ? '✓ Bajado de Tienda Nube' : 'Falta bajar de TN'}
+                </span>
+              </label>
+            </div>
+          )
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-dashed border-ragucci-gold-light mb-4">

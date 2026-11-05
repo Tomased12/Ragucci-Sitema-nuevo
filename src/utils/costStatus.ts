@@ -68,3 +68,21 @@ export function getOrderPendingCosts(order: Order): CostStatusItem[] {
 
   return allStatuses;
 }
+
+export function isTiendaNubeOrder(order?: Partial<Order> | null): boolean {
+  if (!order) return false;
+  if (order.tiendaNubeOrderId) return true;
+  const orig = (order.origin || '').toLowerCase();
+  if (orig.includes('nube')) return true;
+  if (order.rtwItems && order.rtwItems.length > 0) {
+    return order.rtwItems.every(r => r.channel === 'tienda_nube');
+  }
+  return false;
+}
+
+export function isLocalRtwOrder(order?: Partial<Order> | null): boolean {
+  if (!order) return false;
+  if (isTiendaNubeOrder(order)) return false;
+  const hasRtw = Boolean((order.rtwItems && order.rtwItems.length > 0) || (order.origin || '').toLowerCase().includes('rtw'));
+  return hasRtw;
+}

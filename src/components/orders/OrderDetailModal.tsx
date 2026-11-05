@@ -6,6 +6,7 @@ import { UserBadge } from '../common/UserBadge';
 import { InteractiveMeasuresSheet } from '../common/InteractiveMeasuresSheet';
 import { ProductCostBadges } from '../common/ProductCostBadges';
 import { formatDate, formatMoney, isCardPaymentMethod } from '../../utils/formatters';
+import { isTiendaNubeOrder } from '../../utils/costStatus';
 
 interface OrderDetailModalProps {
   order: Order | null;
@@ -230,14 +231,22 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({ order, isOpe
 
         {order.rtwItems && order.rtwItems.length > 0 && (
           <div className="pt-2 flex items-center justify-between text-xs">
-            <span className="font-bold text-gray-600">Estado en Tienda Nube:</span>
-            <span className={`font-black px-2 py-0.5 rounded text-[10.5px] ${
-              order.bajadaTiendaNube 
-                ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' 
-                : 'bg-amber-100 text-amber-900 border border-amber-300'
-            }`}>
-              {order.bajadaTiendaNube ? '✓ Descontado de Tienda Nube' : '☁️ Pendiente bajar de Tienda Nube'}
+            <span className="font-bold text-gray-600">
+              {isTiendaNubeOrder(order) ? 'Stock Online:' : 'Estado en Tienda Nube:'}
             </span>
+            {isTiendaNubeOrder(order) ? (
+              <span className="font-black px-2 py-0.5 rounded text-[10.5px] bg-sky-100 text-sky-900 border border-sky-300">
+                ✓ Descontado automáticamente por Tienda Nube
+              </span>
+            ) : (
+              <span className={`font-black px-2 py-0.5 rounded text-[10.5px] ${
+                order.bajadaTiendaNube 
+                  ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' 
+                  : 'bg-amber-100 text-amber-900 border border-amber-300'
+              }`}>
+                {order.bajadaTiendaNube ? '✓ Descontado de Tienda Nube' : '☁️ Pendiente bajar de Tienda Nube'}
+              </span>
+            )}
           </div>
         )}
       </div>

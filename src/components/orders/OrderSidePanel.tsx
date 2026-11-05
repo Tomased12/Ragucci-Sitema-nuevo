@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Order } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { formatDate, formatMoney, getTodayString, isCardPaymentMethod } from '../../utils/formatters';
+import { isTiendaNubeOrder } from '../../utils/costStatus';
 import { X, Edit, MessageCircle, Plus, CreditCard, Ruler, FileText } from 'lucide-react';
 import { detectColorHex } from '../orders/ProductBlock';
 
@@ -659,41 +660,51 @@ export const OrderSidePanel: React.FC<Props> = ({
                     </div>
                   )}
 
-                  {/* Tarjeta de Control Tienda Nube */}
-                  <div className={`mt-2.5 p-2.5 rounded-lg border flex items-center justify-between transition-all ${
-                    order.bajadaTiendaNube
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                      : 'bg-amber-50 border-amber-300 text-amber-950'
-                  }`}>
-                    <div className="flex items-center gap-2">
-                      <span className="text-base">{order.bajadaTiendaNube ? '✅' : '☁️'}</span>
-                      <div>
-                        <span className="text-[10px] font-black uppercase block">Control Tienda Nube</span>
-                        <span className="text-[9.5px] text-gray-600 block">
-                          {order.bajadaTiendaNube ? 'Stock descontado en tienda online' : '⚠️ Falta descontar stock de tienda online'}
-                        </span>
+                  {/* Tarjeta de Control Tienda Nube: sólo para ventas de RTW en Local */}
+                  {!isTiendaNubeOrder(order) ? (
+                    <div className={`mt-2.5 p-2.5 rounded-lg border flex items-center justify-between transition-all ${
+                      order.bajadaTiendaNube
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                        : 'bg-amber-50 border-amber-300 text-amber-950'
+                    }`}>
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{order.bajadaTiendaNube ? '✅' : '☁️'}</span>
+                        <div>
+                          <span className="text-[10px] font-black uppercase block">Control Tienda Nube (Local)</span>
+                          <span className="text-[9.5px] text-gray-600 block">
+                            {order.bajadaTiendaNube ? 'Stock descontado en tienda online' : '⚠️ Falta descontar stock de tienda online'}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nextVal = !order.bajadaTiendaNube;
+                          const updatedOrder: Order = {
+                            ...order,
+                            bajadaTiendaNube: nextVal,
+                            rtwItems: (order.rtwItems || []).map(r => ({ ...r, bajadaTiendaNube: nextVal }))
+                          };
+                          await saveOrderData(updatedOrder, order.firestoreId);
+                        }}
+                        className={`px-2.5 py-1 rounded text-[10px] font-extrabold uppercase border cursor-pointer transition-all shadow-2xs ${
+                          order.bajadaTiendaNube
+                            ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-800'
+                            : 'bg-amber-600 hover:bg-amber-700 text-white border-amber-700'
+                        }`}
+                      >
+                        {order.bajadaTiendaNube ? '✓ Bajado' : 'Marcar Bajado'}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-2.5 p-2 rounded-lg bg-sky-50 border border-sky-200 flex items-center gap-2 text-sky-950">
+                      <span className="text-base">☁️</span>
+                      <div className="text-[10px]">
+                        <span className="font-black block uppercase">Venta Online (Tienda Nube)</span>
+                        <span className="text-gray-600 block">El stock fue descontado automáticamente por la web al momento de la compra.</span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const nextVal = !order.bajadaTiendaNube;
-                        const updatedOrder: Order = {
-                          ...order,
-                          bajadaTiendaNube: nextVal,
-                          rtwItems: (order.rtwItems || []).map(r => ({ ...r, bajadaTiendaNube: nextVal }))
-                        };
-                        await saveOrderData(updatedOrder, order.firestoreId);
-                      }}
-                      className={`px-2.5 py-1 rounded text-[10px] font-extrabold uppercase border cursor-pointer transition-all shadow-2xs ${
-                        order.bajadaTiendaNube
-                          ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-800'
-                          : 'bg-amber-600 hover:bg-amber-700 text-white border-amber-700'
-                      }`}
-                    >
-                      {order.bajadaTiendaNube ? '✓ Bajado' : 'Marcar Bajado'}
-                    </button>
-                  </div>
+                  )}
                 </div>
               )}
 

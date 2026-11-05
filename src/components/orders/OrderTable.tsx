@@ -13,6 +13,7 @@ import { InteractiveMeasuresSheet } from '../common/InteractiveMeasuresSheet';
 import { Search, Eye, Edit, Plus, Trash2, MessageCircle, FileSpreadsheet, Clock, AlertTriangle, Ruler, User, FileText, CheckCircle2, ChevronRight, CreditCard, RefreshCw } from 'lucide-react';
 import { exportOrdersToCSV } from '../../utils/exportCsv';
 import { deductTiendaNubeStock, syncTiendaNubeOrders } from '../../services/tiendaNubeService';
+import { isTiendaNubeOrder, isLocalRtwOrder } from '../../utils/costStatus';
 
 export const OrderTable: React.FC = () => {
   const { orders, config, stockItems, saveStockItemData, saveOrderData, removeOrderData, setEditingOrderId, setActiveTab } = useApp();
@@ -344,8 +345,9 @@ export const OrderTable: React.FC = () => {
     if (filterPago === 'falta_acreditar') matchPago = isOrderCardPendingAccreditation(order);
     if (filterPago === 'con_factura') matchPago = Boolean(order.hasInvoice || order.invoiceNumber);
     if (filterPago === 'sin_factura') matchPago = !Boolean(order.hasInvoice || order.invoiceNumber);
-    if (filterPago === 'falta_tienda_nube') matchPago = Boolean(((order.rtwItems && order.rtwItems.length > 0) || (order.origin || '').toLowerCase().includes('rtw')) && !order.bajadaTiendaNube);
-    if (filterPago === 'bajado_tienda_nube') matchPago = Boolean(((order.rtwItems && order.rtwItems.length > 0) || (order.origin || '').toLowerCase().includes('rtw')) && order.bajadaTiendaNube);
+    if (filterPago === 'falta_tienda_nube') matchPago = isLocalRtwOrder(order) && !order.bajadaTiendaNube;
+    if (filterPago === 'bajado_tienda_nube') matchPago = isLocalRtwOrder(order) && Boolean(order.bajadaTiendaNube);
+    if (filterPago === 'ventas_tienda_nube') matchPago = isTiendaNubeOrder(order);
 
     let matchTipo = true;
     const isArregloDesc = (desc?: string) => {
@@ -1034,8 +1036,9 @@ export const OrderTable: React.FC = () => {
               <option value="falta_acreditar">💳 Falta Acreditar</option>
               <option value="con_factura">🧾 Con Factura</option>
               <option value="sin_factura">Sin Factura</option>
-              <option value="falta_tienda_nube">☁️ Falta Bajar de Tienda Nube</option>
-              <option value="bajado_tienda_nube">✓ Bajado de Tienda Nube</option>
+              <option value="falta_tienda_nube">⚠️ Local: Falta Bajar de Tienda Nube</option>
+              <option value="bajado_tienda_nube">✓ Local: Bajado de Tienda Nube</option>
+              <option value="ventas_tienda_nube">☁️ Ventas Tienda Nube (Online)</option>
             </select>
 
             {/* Tipo de Trabajo: A Medida vs Arreglos vs RTW */}
@@ -1222,6 +1225,8 @@ export const OrderTable: React.FC = () => {
                     ].join('\n\n');
 
                     const hasRtwGarments = Boolean((order.rtwItems && order.rtwItems.length > 0) || (order.origin || '').toLowerCase().includes('rtw'));
+                    const isLocalRtwSale = isLocalRtwOrder(order);
+                    const isTiendaNubeSale = isTiendaNubeOrder(order);
 
                     return (
                       <tr
@@ -1319,8 +1324,8 @@ export const OrderTable: React.FC = () => {
                             )}
                           </div>
 
-                          {/* Casilla interactiva de control Tienda Nube para productos terminados */}
-                          {hasRtwGarments && (
+                          {/* Casilla de control Tienda Nube: para ventas de RTW en Local mostrar la casilla para marcar cuando se baje de la tienda online; para ventas de Tienda Nube no mostrar casilla porque Tienda Nube baja automáticamente */}
+                          {isLocalRtwSale && (
                             <div className="mt-1.5 flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
                               <button
                                 type="button"
@@ -1332,8 +1337,8 @@ export const OrderTable: React.FC = () => {
                                 }`}
                                 title={
                                   order.bajadaTiendaNube
-                                    ? "✓ Stock ya descontado de Tienda Nube. Clic para desmarcar."
-                                    : "⚠️ Stock pendiente de descontar en Tienda Nube. Clic para marcar como bajado."
+                                    ? "✓ Prenda vendida en local ya descontada de Tienda Nube. Clic para desmarcar."
+                                    : "⚠️ Prenda vendida en local pendiente de descontar en Tienda Nube. Clic para marcar como bajada."
                                 }
                               >
                                 <input
@@ -1344,6 +1349,17 @@ export const OrderTable: React.FC = () => {
                                 />
                                 <span>{order.bajadaTiendaNube ? '✓ Bajado de Tienda Nube' : '☁️ Bajar de Tienda Nube'}</span>
                               </button>
+                            </div>
+                          )}
+
+                          {isTiendaNubeSale && (
+                            <div className="mt-1.5 flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-extrabold bg-sky-50 text-sky-800 border border-sky-200 shadow-2xs"
+                                title="Venta originada en Tienda Nube (stock online descontado automáticamente por la web)"
+                              >
+                                ☁️ Tienda Nube {order.tiendaNubeOrderNumber ? `#${order.tiendaNubeOrderNumber}` : ''}
+                              </span>
                             </div>
                           )}
                         </td>
