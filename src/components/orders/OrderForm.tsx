@@ -6,7 +6,7 @@ import { ProductBlock } from './ProductBlock';
 import { RTWBlock } from './RTWBlock';
 import { MoneyInput } from '../common/MoneyInput';
 import { InteractiveMeasuresSheet } from '../common/InteractiveMeasuresSheet';
-import { Plus, Check, X, Ruler, DollarSign, FileText, History } from 'lucide-react';
+import { Plus, Check, X, Ruler, DollarSign, FileText, History, Search, ChevronDown } from 'lucide-react';
 import { deductTiendaNubeStock } from '../../services/tiendaNubeService';
 
 export const OrderForm: React.FC = () => {
@@ -59,17 +59,112 @@ export const OrderForm: React.FC = () => {
   // Fast Cobranza Mode State
   const [formMode, setFormMode] = useState<'nueva_orden' | 'cobranza'>('nueva_orden');
   const [cobranzaOrderId, setCobranzaOrderId] = useState('');
+  const [cobranzaSearch, setCobranzaSearch] = useState('');
+  const [showCobranzaDropdown, setShowCobranzaDropdown] = useState(false);
+  const [focusedCobranzaIdx, setFocusedCobranzaIdx] = useState<number>(-1);
   const [cobranzaAmount, setCobranzaAmount] = useState(0);
   const [cobranzaMethod, setCobranzaMethod] = useState('Transferencia');
   const [cobranzaDate, setCobranzaDate] = useState(getTodayString());
+  const cobranzaDropdownRef = React.useRef<HTMLDivElement | null>(null);
+  const cobranzaListRef = React.useRef<HTMLDivElement | null>(null);
+  const cobranzaInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const normalizeSearchText = (text: string) =>
+    text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
 
   const pendingOrders = orders.filter(o => (o.saldo || 0) > 0);
+
+  const filteredCobranzaOrders = useMemo(() => {
+    const query = normalizeSearchText(cobranzaSearch.trim());
+    if (!query) return pendingOrders;
+    const tokens = query.split(/\s+/).filter(Boolean);
+    return pendingOrders
+      .filter((o) => {
+        const clientNorm = normalizeSearchText(o.client || '');
+        const words = clientNorm.split(/\s+/).filter(Boolean);
+        return tokens.every((token) => words.some((word) => word.startsWith(token)));
+      })
+      .sort((a, b) => {
+        const aStarts = normalizeSearchText(a.client || '').startsWith(query) ? 0 : 1;
+        const bStarts = normalizeSearchText(b.client || '').startsWith(query) ? 0 : 1;
+        return aStarts - bStarts;
+      });
+  }, [pendingOrders, cobranzaSearch]);
+
+  const selectedCobranzaOrder = useMemo(
+    () => pendingOrders.find(o => o.firestoreId === cobranzaOrderId || o.id?.toString() === cobranzaOrderId) || null,
+    [pendingOrders, cobranzaOrderId]
+  );
 
   const handleSelectCobranzaOrder = (orderId: string) => {
     setCobranzaOrderId(orderId);
     const targetOrder = orders.find(o => o.firestoreId === orderId || o.id?.toString() === orderId);
     if (targetOrder) {
       setCobranzaAmount(targetOrder.saldo || 0);
+      setCobranzaSearch((targetOrder.client || '').toUpperCase());
+    }
+    setShowCobranzaDropdown(false);
+    setFocusedCobranzaIdx(-1);
+  };
+
+  const handleClearCobranzaSearch = () => {
+    setCobranzaSearch('');
+    setCobranzaOrderId('');
+    setCobranzaAmount(0);
+    setFocusedCobranzaIdx(-1);
+    setShowCobranzaDropdown(true);
+    cobranzaInputRef.current?.focus();
+  };
+
+  const handleCobranzaSearchChange = (val: string) => {
+    setCobranzaSearch(val.toUpperCase());
+    setCobranzaOrderId('');
+    setCobranzaAmount(0);
+    setShowCobranzaDropdown(true);
+    setFocusedCobranzaIdx(0);
+  };
+
+  const handleCobranzaKeydown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setShowCobranzaDropdown(false);
+      setFocusedCobranzaIdx(-1);
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!showCobranzaDropdown) {
+        setShowCobranzaDropdown(true);
+        setFocusedCobranzaIdx(0);
+      } else if (filteredCobranzaOrders.length > 0) {
+        setFocusedCobranzaIdx(prev => (prev < filteredCobranzaOrders.length - 1 ? prev + 1 : 0));
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!showCobranzaDropdown) {
+        setShowCobranzaDropdown(true);
+        setFocusedCobranzaIdx(Math.max(0, filteredCobranzaOrders.length - 1));
+      } else if (filteredCobranzaOrders.length > 0) {
+        setFocusedCobranzaIdx(prev => (prev > 0 ? prev - 1 : filteredCobranzaOrders.length - 1));
+      }
+      return;
+    }
+
+    if (e.key === 'Enter' && showCobranzaDropdown) {
+      e.preventDefault();
+      const target =
+        (focusedCobranzaIdx >= 0 && filteredCobranzaOrders[focusedCobranzaIdx]) ||
+        (filteredCobranzaOrders.length === 1 ? filteredCobranzaOrders[0] : null);
+      if (target) {
+        const orderKey = target.firestoreId || target.id?.toString() || '';
+        handleSelectCobranzaOrder(orderKey);
+      }
     }
   };
 
@@ -113,32 +208,54 @@ export const OrderForm: React.FC = () => {
       await saveOrderData(updatedOrderPayload, targetOrder.firestoreId);
       alert(`✅ Cobranza de $${formatMoney(cobranzaAmount)} a ${targetOrder.client} registrada con éxito.`);
       setCobranzaOrderId('');
+      setCobranzaSearch('');
       setCobranzaAmount(0);
+      setShowCobranzaDropdown(false);
+      setFocusedCobranzaIdx(-1);
       setFormMode('nueva_orden');
     } catch (e) {
       alert("Error al registrar la cobranza.");
     }
   };
 
+  const scrollFocusedDropdownItem = (container: HTMLDivElement | null, index: number) => {
+    if (index < 0 || !container) return;
+    const selectedEl = container.children[index] as HTMLElement | undefined;
+    if (!selectedEl) return;
+    const elTop = selectedEl.offsetTop;
+    const elBottom = elTop + selectedEl.offsetHeight;
+    const containerTop = container.scrollTop;
+    const containerBottom = containerTop + container.offsetHeight;
+
+    if (elBottom > containerBottom) {
+      container.scrollTop = elBottom - container.offsetHeight;
+    } else if (elTop < containerTop) {
+      container.scrollTop = elTop;
+    }
+  };
+
   // Auto scroll predictive client list when navigating with arrow keys
   useEffect(() => {
-    if (focusedClientIdx >= 0 && dropdownListRef.current) {
-      const listEl = dropdownListRef.current;
-      const selectedEl = listEl.children[focusedClientIdx] as HTMLElement;
-      if (selectedEl) {
-        const elTop = selectedEl.offsetTop;
-        const elBottom = elTop + selectedEl.offsetHeight;
-        const containerTop = listEl.scrollTop;
-        const containerBottom = containerTop + listEl.offsetHeight;
-
-        if (elBottom > containerBottom) {
-          listEl.scrollTop = elBottom - listEl.offsetHeight;
-        } else if (elTop < containerTop) {
-          listEl.scrollTop = elTop;
-        }
-      }
-    }
+    scrollFocusedDropdownItem(dropdownListRef.current, focusedClientIdx);
   }, [focusedClientIdx]);
+
+  // Auto scroll cobranza client list when navigating with arrow keys
+  useEffect(() => {
+    scrollFocusedDropdownItem(cobranzaListRef.current, focusedCobranzaIdx);
+  }, [focusedCobranzaIdx]);
+
+  // Close cobranza dropdown when clicking outside
+  useEffect(() => {
+    if (!showCobranzaDropdown) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (cobranzaDropdownRef.current && !cobranzaDropdownRef.current.contains(event.target as Node)) {
+        setShowCobranzaDropdown(false);
+        setFocusedCobranzaIdx(-1);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showCobranzaDropdown]);
 
   // Load order data if editing
   useEffect(() => {
@@ -805,27 +922,129 @@ export const OrderForm: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
+            <div ref={cobranzaDropdownRef}>
               <label className="block text-xs font-extrabold text-gray-700 mb-1">
-                1. Seleccionar Cliente / Orden Pendiente *
+                1. Buscar y Seleccionar Cliente / Orden Pendiente *
               </label>
               {pendingOrders.length === 0 ? (
                 <div className="p-3 bg-gray-50 text-gray-500 rounded text-xs font-bold border border-gray-200">
                   🎉 No hay clientes con saldo pendiente de pago.
                 </div>
               ) : (
-                <select
-                  value={cobranzaOrderId}
-                  onChange={(e) => handleSelectCobranzaOrder(e.target.value)}
-                  className="w-full p-2.5 border-2 border-emerald-600/40 rounded text-xs font-extrabold focus:outline-none focus:border-emerald-700 bg-emerald-50/30 cursor-pointer"
-                >
-                  <option value="">-- Seleccionar cliente con saldo --</option>
-                  {pendingOrders.map((pOrder) => (
-                    <option key={pOrder.firestoreId || pOrder.id} value={pOrder.firestoreId || pOrder.id}>
-                      {pOrder.client} — Saldo Pendiente: ${formatMoney(pOrder.saldo)} (Venta: ${formatMoney(pOrder.sale)})
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <div className="relative">
+                    <div className="relative flex items-center">
+                      <Search className="w-4 h-4 text-emerald-700 absolute left-3 pointer-events-none" />
+                      <input
+                        ref={cobranzaInputRef}
+                        type="text"
+                        value={cobranzaSearch}
+                        onChange={(e) => handleCobranzaSearchChange(e.target.value)}
+                        onFocus={(e) => {
+                          setShowCobranzaDropdown(true);
+                          if (cobranzaOrderId) {
+                            e.currentTarget.select();
+                          }
+                        }}
+                        onClick={() => setShowCobranzaDropdown(true)}
+                        onKeyDown={handleCobranzaKeydown}
+                        placeholder="Escribir apellido o nombre (ej: DAMEN)..."
+                        autoComplete="off"
+                        className="w-full pl-9 pr-16 p-2.5 border-2 border-emerald-600/40 rounded text-xs font-extrabold focus:outline-none focus:border-emerald-700 bg-emerald-50/30 uppercase"
+                      />
+                      <div className="absolute right-2 flex items-center gap-1">
+                        {(cobranzaSearch || cobranzaOrderId) && (
+                          <button
+                            type="button"
+                            onClick={handleClearCobranzaSearch}
+                            title="Limpiar búsqueda"
+                            className="p-1 text-gray-400 hover:text-red-600 rounded transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCobranzaDropdown(prev => !prev);
+                            cobranzaInputRef.current?.focus();
+                          }}
+                          title="Mostrar / ocultar lista"
+                          className="p-1 text-emerald-700 hover:text-emerald-900 rounded transition-colors cursor-pointer"
+                        >
+                          <ChevronDown className={`w-4 h-4 transition-transform ${showCobranzaDropdown ? 'rotate-180' : ''}`} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {showCobranzaDropdown && (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white border-2 border-emerald-600/40 rounded-md shadow-xl z-40 overflow-hidden">
+                        <div className="px-3 py-1.5 bg-gray-50 border-b border-gray-200 text-[11px] font-bold text-gray-500 flex items-center justify-between">
+                          <span>
+                            {cobranzaSearch.trim()
+                              ? `${filteredCobranzaOrders.length} ${filteredCobranzaOrders.length === 1 ? 'resultado' : 'resultados'} para "${cobranzaSearch.trim()}"`
+                              : `${pendingOrders.length} órdenes con saldo pendiente`}
+                          </span>
+                          <span className="text-[10px] text-gray-400 hidden sm:inline">↑↓ navegar · Enter elegir</span>
+                        </div>
+                        {filteredCobranzaOrders.length === 0 ? (
+                          <div className="p-4 text-center text-xs font-bold text-gray-500">
+                            No se encontraron clientes con saldo que coincidan con "{cobranzaSearch.trim()}".
+                          </div>
+                        ) : (
+                          <div ref={cobranzaListRef} className="max-h-64 overflow-y-auto divide-y divide-gray-100">
+                            {filteredCobranzaOrders.map((pOrder, idx) => {
+                              const orderKey = pOrder.firestoreId || pOrder.id?.toString() || '';
+                              const isSelected = orderKey === cobranzaOrderId;
+                              const isFocused = idx === focusedCobranzaIdx;
+                              return (
+                                <button
+                                  key={orderKey}
+                                  type="button"
+                                  onMouseEnter={() => setFocusedCobranzaIdx(idx)}
+                                  onClick={() => handleSelectCobranzaOrder(orderKey)}
+                                  className={`w-full text-left px-3 py-2.5 text-xs transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 ${
+                                    isFocused
+                                      ? 'bg-emerald-700 text-white'
+                                      : isSelected
+                                        ? 'bg-emerald-50 text-emerald-950'
+                                        : 'hover:bg-emerald-700 hover:text-white'
+                                  }`}
+                                >
+                                  <div className="font-extrabold flex items-center gap-2 min-w-0">
+                                    <span className="truncate">{pOrder.client}</span>
+                                    {pOrder.date && (
+                                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                                        isFocused ? 'bg-emerald-800 text-emerald-100' : 'bg-gray-100 text-gray-600'
+                                      }`}>
+                                        {formatDate(pOrder.date)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className={`text-[11px] font-bold shrink-0 ${isFocused ? 'text-emerald-100' : 'text-gray-600'}`}>
+                                    Saldo: <span className={isFocused ? 'text-white font-black' : 'text-red-700 font-extrabold'}>${formatMoney(pOrder.saldo)}</span>
+                                    <span className="ml-1.5 opacity-80">(Venta: ${formatMoney(pOrder.sale)})</span>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {selectedCobranzaOrder && (
+                    <div className="mt-1.5 px-2.5 py-1.5 bg-emerald-50 border border-emerald-200 rounded text-[11px] font-bold text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        ✓ Orden seleccionada{selectedCobranzaOrder.date ? ` (${formatDate(selectedCobranzaOrder.date)})` : ''}
+                      </span>
+                      <span>
+                        Saldo: <strong className="text-red-700">${formatMoney(selectedCobranzaOrder.saldo)}</strong> · Venta: ${formatMoney(selectedCobranzaOrder.sale)}
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -872,14 +1091,12 @@ export const OrderForm: React.FC = () => {
           </div>
 
           <div className="pt-3 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
-            {cobranzaOrderId && (() => {
-              const selectedOrd = pendingOrders.find(o => o.firestoreId === cobranzaOrderId || o.id?.toString() === cobranzaOrderId);
-              if (!selectedOrd) return null;
-              const remainingAfterCobro = Math.max(0, (selectedOrd.saldo || 0) - cobranzaAmount);
+            {selectedCobranzaOrder && (() => {
+              const remainingAfterCobro = Math.max(0, (selectedCobranzaOrder.saldo || 0) - cobranzaAmount);
               return (
                 <div className="text-xs font-bold text-gray-700">
                   <span>Saldo actual: </span>
-                  <span className="text-red-700 font-extrabold">${formatMoney(selectedOrd.saldo)}</span>
+                  <span className="text-red-700 font-extrabold">${formatMoney(selectedCobranzaOrder.saldo)}</span>
                   <span className="mx-2">➔</span>
                   <span>Nuevo saldo tras cobrar: </span>
                   <span className={remainingAfterCobro === 0 ? "text-emerald-700 font-black" : "text-amber-800 font-extrabold"}>
@@ -892,7 +1109,10 @@ export const OrderForm: React.FC = () => {
             <div className="flex gap-2 ml-auto">
               <button
                 type="button"
-                onClick={() => setFormMode('nueva_orden')}
+                onClick={() => {
+                  setShowCobranzaDropdown(false);
+                  setFormMode('nueva_orden');
+                }}
                 className="px-4 py-2.5 bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-extrabold rounded transition-colors"
               >
                 Cancelar
